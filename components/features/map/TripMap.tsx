@@ -244,56 +244,58 @@ export function TripMap(props: TripMapProps) {
     const routes = props.routes ?? [];
     // Mode Lieux sans tracé déjà posé : rien à faire (et ne pas toucher au style pendant son chargement).
     if (routes.length === 0 && !m.getSource(ROUTE_SOURCE) && routeMarkers.current.length === 0) return;
-    let cancelled = false;
-    const apply = () => {
-      if (cancelled) return;
-      // Style encore en chargement (carte recréée en revenant sur la page) : on réessaie quand il est prêt.
-      if (!m.isStyleLoaded()) {
-        m.once("idle", apply);
-        return;
-      }
-      const data = routesGeoJson(routes);
-      const src = m.getSource(ROUTE_SOURCE) as import("maplibre-gl").GeoJSONSource | undefined;
-      if (src) src.setData(data);
-      else {
-        m.addSource(ROUTE_SOURCE, { type: "geojson", data });
-        if (m.getSource("openmaptiles")) {
-          m.addLayer({
-            id: "jt-subway", type: "line", source: "openmaptiles", "source-layer": "transportation",
-            filter: ["all", ["match", ["get", "class"], ["rail", "transit"], true, false], ["==", ["get", "subclass"], "subway"]],
-            paint: { "line-color": "#8fa6ff", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.2, 15, 3.5], "line-opacity": 0.75 },
-            layout: { visibility: "none" },
-          });
-        }
-        m.addLayer({ id: "jt-routes-hops", type: "line", source: ROUTE_SOURCE, filter: ["==", ["get", "hop"], 1],
-          paint: { "line-color": ["get", "color"], "line-width": 3, "line-dasharray": [2, 2], "line-opacity": 0.9 } });
-        m.addLayer({ id: "jt-routes-legs", type: "line", source: ROUTE_SOURCE, filter: ["==", ["get", "hop"], 0],
-          layout: { "line-cap": "round", "line-join": "round" },
-          paint: { "line-color": ["get", "color"], "line-width": 4.5, "line-opacity": 0.9 } });
-      }
-      if (m.getLayer("jt-subway")) m.setLayoutProperty("jt-subway", "visibility", routes.length ? "visible" : "none");
+    // Marqueurs numérotés : de simples éléments HTML, posés ou retirés tout de suite.
+    for (const mk of routeMarkers.current) mk.remove();
+    routeMarkers.current = [];
+    const bounds = new maplibre.LngLatBounds();
+    for (const r of routes) {
+      r.stops.forEach((s, i) => {
+        bounds.extend([s.lng, s.lat]);
+        const el = document.createElement("span");
+        el.className = "jt-stop";
+        el.setAttribute("aria-hidden", "true");
+        el.style.background = r.color;
+        el.textContent = s.kind === "hotel" ? "H" : String(r.stops.slice(0, i + 1).filter((x) => x.kind === "activity").length);
+        routeMarkers.current.push(new maplibre.Marker({ element: el, offset: [-16, -16] }).setLngLat([s.lng, s.lat]).addTo(m));
+      });
+      for (const h of r.hops) for (const pt of [h.from, h.to]) if (pt) bounds.extend([pt.lng, pt.lat]);
+    }
+    if (!bounds.isEmpty()) m.fitBounds(bounds, { padding: { top: 150, bottom: 110, left: 50, right: 60 }, maxZoom: 15, duration: 600 });
 
-      for (const mk of routeMarkers.current) mk.remove();
-      routeMarkers.current = [];
-      const bounds = new maplibre.LngLatBounds();
-      for (const r of routes) {
-        r.stops.forEach((s, i) => {
-          bounds.extend([s.lng, s.lat]);
-          const el = document.createElement("span");
-          el.className = "jt-stop";
-          el.setAttribute("aria-hidden", "true");
-          el.style.background = r.color;
-          el.textContent = s.kind === "hotel" ? "H" : String(r.stops.slice(0, i + 1).filter((x) => x.kind === "activity").length);
-          routeMarkers.current.push(new maplibre.Marker({ element: el, offset: [-16, -16] }).setLngLat([s.lng, s.lat]).addTo(m));
-        });
-        for (const h of r.hops) for (const pt of [h.from, h.to]) if (pt) bounds.extend([pt.lng, pt.lat]);
+    // Tracés : couches WebGL, impossibles à ajouter pendant le chargement du style (carte recréée en revenant
+    // sur la page) ; dans ce cas on réessaie dès que la carte est prête.
+    let cancelled = false;
+    const layers = () => {
+      if (cancelled) return;
+      try {
+        const data = routesGeoJson(routes);
+        const src = m.getSource(ROUTE_SOURCE) as import("maplibre-gl").GeoJSONSource | undefined;
+        if (src) src.setData(data);
+        else {
+          m.addSource(ROUTE_SOURCE, { type: "geojson", data });
+          if (m.getSource("openmaptiles")) {
+            m.addLayer({
+              id: "jt-subway", type: "line", source: "openmaptiles", "source-layer": "transportation",
+              filter: ["all", ["match", ["get", "class"], ["rail", "transit"], true, false], ["==", ["get", "subclass"], "subway"]],
+              paint: { "line-color": "#8fa6ff", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.2, 15, 3.5], "line-opacity": 0.75 },
+              layout: { visibility: "none" },
+            });
+          }
+          m.addLayer({ id: "jt-routes-hops", type: "line", source: ROUTE_SOURCE, filter: ["==", ["get", "hop"], 1],
+            paint: { "line-color": ["get", "color"], "line-width": 3, "line-dasharray": [2, 2], "line-opacity": 0.9 } });
+          m.addLayer({ id: "jt-routes-legs", type: "line", source: ROUTE_SOURCE, filter: ["==", ["get", "hop"], 0],
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: { "line-color": ["get", "color"], "line-width": 4.5, "line-opacity": 0.9 } });
+        }
+        if (m.getLayer("jt-subway")) m.setLayoutProperty("jt-subway", "visibility", routes.length ? "visible" : "none");
+      } catch {
+        m.once("idle", layers);
       }
-      if (!bounds.isEmpty()) m.fitBounds(bounds, { padding: { top: 150, bottom: 110, left: 50, right: 60 }, maxZoom: 15, duration: 600 });
     };
-    apply();
+    layers();
     return () => {
       cancelled = true;
-      m.off("idle", apply);
+      m.off("idle", layers);
     };
   }, [props.routes, ready]);
 

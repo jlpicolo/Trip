@@ -214,8 +214,9 @@ try {
     await b.screenshot({ path: `${SHOTS}/10-planning-mobile.png`, fullPage: false });
   });
 
-  await step("ajout rapide en une ligne : heure lue, lieu de la carte rattaché, on enchaîne", async () => {
-    const d = day(b, "2027-03-16");
+  await step("ajout rapide en une ligne : heure lue, lieu de la carte rattaché, on enchaîne (Alice)", async () => {
+    await a.goto(`${BASE}/planning`);
+    const d = day(a, "2027-03-16");
     await d.getByRole("button", { name: /^Ajouter au/ }).click();
     const input = d.getByLabel("Ajouter au mardi 16 mars");
     await input.fill("14h30-16h Fushimi");
@@ -228,7 +229,7 @@ try {
     await input.fill("9:00 Petit-déjeuner au konbini");
     await d.getByTestId("quick-preview").getByText("sans lieu").waitFor();
     await input.press("Enter");
-    await eventually(async () => assert.deepEqual(await titlesIn(b, "2027-03-16"), ["Petit-déjeuner au konbini", "Fushimi"]));
+    await eventually(async () => assert.deepEqual(await titlesIn(a, "2027-03-16"), ["Petit-déjeuner au konbini", "Fushimi"]));
     await d.getByRole("button", { name: "Fermer" }).click();
     await eventually(async () => {
       const { data } = await admin.from("activities").select("title,start_time,end_time,place_id").eq("trip_id", trip.tripId).eq("date", "2027-03-16");

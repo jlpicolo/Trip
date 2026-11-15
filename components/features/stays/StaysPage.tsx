@@ -27,6 +27,7 @@ import { addFileDocument, deleteDocument, saveDocument } from "@/lib/db/tickets"
 import { coversNight, nightsReport, toRanges, tripNights } from "@/lib/stays";
 import { formatDayShort, todayIn } from "@/lib/formatters";
 import { toMessage } from "@/lib/errors/messages";
+import { draftKey } from "@/lib/drafts";
 import type { TripDocument } from "@/lib/types/tickets";
 
 type DrawerState =
@@ -157,7 +158,7 @@ function Stays() {
             onCode={setCode} />
         )}
         {drawer?.kind === "stay-form" && (
-          <StayForm key={drawer.id ?? "new"} trip={trip} isNew={!drawer.id}
+          <StayForm key={drawer.id ?? "new"} trip={trip} isNew={!drawer.id} draftKey={draftKey(trip.id, "hebergement", drawer.id)}
             initial={initialStayForm(current, current?.place_id ? places.get(current.place_id) : undefined)}
             onSubmit={async (input) => {
               const id = await saveStay(engine, db, trip.id, input, current);
@@ -181,6 +182,7 @@ function Stays() {
         )}
         {drawer?.kind === "doc-form" && (
           <DocumentForm key={drawer.id ?? "new"} trip={trip} travelers={travelers} transports={data.transports} stays={stays} isNew={!drawer.id}
+            draftKey={draftKey(trip.id, "document", drawer.id ?? `nouveau-hebergement-${drawer.stayId ?? ""}`)}
             initial={initialDocumentForm(currentDoc, drawer.id ? undefined : {
               accommodation_id: drawer.stayId ?? "", category: "hotel",
               date: drawer.stayId ? (byId.get(drawer.stayId)?.check_in_date ?? "") : "",

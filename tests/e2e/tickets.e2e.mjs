@@ -50,17 +50,19 @@ try {
     await a.getByRole("button", { name: "Trajet" }).click();
     const d = dlg(a);
     await d.getByLabel("Type").selectOption("shinkansen");
-    await d.getByLabel("Compagnie").fill("JR");
-    await d.getByLabel("N° de vol / train").fill("Nozomi 21");
     await d.getByLabel("Départ de").fill("Kyoto");
-    await d.getByLabel("Date de départ").selectOption("2027-03-20");
-    await d.getByLabel("Heure").first().fill("11:24");
     await d.getByLabel("Arrivée à").fill("Tokyo");
-    await d.getByLabel("Heure").nth(1).fill("09:12");
+    await d.getByLabel("Date", { exact: true }).selectOption("2027-03-20");
+    await d.getByLabel("Heure de départ").fill("11:24");
+    await d.getByLabel("Heure d'arrivée").fill("09:12");
     await d.getByRole("button", { name: "Ajouter le trajet" }).click();
     await d.getByText(/Arrivée avant le départ/).waitFor(); // incohérence signalée, rien d'enregistré
-    await d.getByLabel("Heure").first().fill("09:12");
-    await d.getByLabel("Heure").nth(1).fill("11:24");
+    await d.getByLabel("Heure de départ").fill("09:12");
+    await d.getByLabel("Heure d'arrivée").fill("11:24");
+    // Formulaire court : compagnie, places et voyageurs sont dans « Plus de détails ».
+    await d.getByRole("button", { name: /Plus de détails/ }).click();
+    await d.getByLabel("Compagnie").fill("JR");
+    await d.getByLabel("N° de vol / train").fill("Nozomi 21");
     await d.getByLabel("Places (voiture, siège…)").fill("Voiture 7, sièges 12A–12B");
     await d.getByText(bruno.name, { exact: true }).click();
     await d.getByText(alice.name, { exact: true }).click();

@@ -32,15 +32,23 @@ const ACTIVITY_CATEGORY: Record<string, string> = {
   hotel: "hotel", restaurant: "restaurant", activity: "activity", monument: "visit", station: "transport", airport: "transport", shop: "shopping",
 };
 
-/** Ajoute le lieu au planning (journée, ou idée si date = null) sans ressaisie. */
-export async function addPlaceToPlanning(engine: SyncEngine, db: LocalDb, tripId: string, place: Place, date: string | null) {
+/**
+ * Ajoute une activité rangée à son heure, rattachée à un lieu existant de la carte (jamais créé ni deviné
+ * ici) : ajout rapide en une ligne (« 10:30 Fushimi Inari ») et « Ajouter au planning » depuis la carte.
+ */
+export async function quickAddActivity(engine: SyncEngine, db: LocalDb, tripId: string, date: string | null,
+  q: { title: string; start_time: string | null; end_time: string | null; place: Place | null }) {
+  const start = date ? q.start_time : null;
   return engine.insert("activities", {
     trip_id: tripId,
-    title: place.name,
-    category: date === null ? "idea" : (ACTIVITY_CATEGORY[place.category] ?? "other"),
+    title: q.title,
+    category: date === null ? "idea" : q.place ? (ACTIVITY_CATEGORY[q.place.category] ?? "other") : "visit",
     date,
-    place_id: place.id,
+    // Même format que le formulaire (HH:MM:SS), pour un tri et une comparaison identiques.
+    start_time: start ? `${start}:00` : null,
+    end_time: start && q.end_time ? `${q.end_time}:00` : null,
+    place_id: q.place?.id ?? null,
     is_done: false,
-    sort_key: await placementKeyFor(engine, db, tripId, date, null),
+    sort_key: await placementKeyFor(engine, db, tripId, date, start ? `${start}:00` : null),
   });
 }

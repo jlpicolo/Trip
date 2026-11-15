@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ACTIVITY_CATEGORIES, TRAVEL_MODES } from "@/lib/types/planning";
 import { parseAmountToMinor } from "@/lib/money";
 import { parseCoordinates } from "@/lib/geo";
+import { normalizeTravelers } from "@/lib/participants";
 
 const time = /^([01]\d|2[0-3]):[0-5]\d$/;
 const opt = (s: string) => (s.trim() === "" ? null : s.trim());
@@ -24,6 +25,8 @@ export interface ActivityForm {
   travel_mode: string;
   address: string;
   coords: string;
+  /** Qui y va ? Aucun coché = tout le groupe. */
+  traveler_ids: string[];
 }
 
 export interface ActivityPatch {
@@ -40,6 +43,7 @@ export interface ActivityPatch {
   estimated_cost_currency: string | null;
   travel_minutes_estimate: number | null;
   travel_mode: string | null;
+  traveler_ids: string[];
 }
 
 export interface PlaceFields {
@@ -59,7 +63,7 @@ const intIn = (min: number, max: number, label: string) =>
     return n;
   });
 
-export function activitySchema(trip: { start_date: string; end_date: string }) {
+export function activitySchema(trip: { start_date: string; end_date: string }, members: string[] = []) {
   return z
     .object({
       title: z.string().trim().min(1, "Titre requis").max(160, "160 caractères maximum"),
@@ -79,6 +83,7 @@ export function activitySchema(trip: { start_date: string; end_date: string }) {
       travel_mode: z.string().refine((m) => m === "" || (TRAVEL_MODES as readonly string[]).includes(m)),
       address: z.string().max(400),
       coords: z.string().refine((c) => c.trim() === "" || parseCoordinates(c) !== null, "Coordonnées non reconnues (ex. 34.9671, 135.7727 ou lien Google Maps)"),
+      traveler_ids: z.array(z.string()).default([]),
     })
     .superRefine((v, ctx) => {
       if (v.start_time && !v.date) ctx.addIssue({ code: "custom", path: ["start_time"], message: "Choisissez une date pour fixer un horaire" });
@@ -107,6 +112,7 @@ export function activitySchema(trip: { start_date: string; end_date: string }) {
           estimated_cost_currency: minor === null ? null : v.cost_currency,
           travel_minutes_estimate: v.travel_minutes,
           travel_mode: v.travel_minutes === null ? null : opt(v.travel_mode),
+          traveler_ids: normalizeTravelers(v.traveler_ids, members),
         },
         place: address || coords ? { address, lat: coords?.lat ?? null, lng: coords?.lng ?? null } : null,
       };

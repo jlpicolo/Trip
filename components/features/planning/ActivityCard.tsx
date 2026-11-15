@@ -6,6 +6,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { Icon } from "@/components/ui/Icon";
 import { categoryMeta, hm, mapsLinks, TRAVEL_MODE_LABEL } from "@/lib/planning";
 import { formatMinutes, formatMoney } from "@/lib/formatters";
+import { Participants, participantNames, useTravelerMap } from "./TravelersContext";
 import type { Activity, Place } from "@/lib/types/planning";
 
 export function TravelEstimate({ activity }: { activity: Activity }) {
@@ -30,6 +31,7 @@ export function ActivityCard({ activity, place, onOpen, onToggleDone, sortable =
   onToggleDone: () => void;
   sortable?: boolean;
 }) {
+  const who = participantNames(activity.traveler_ids, useTravelerMap());
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: activity.id,
     disabled: !sortable,
@@ -61,9 +63,11 @@ export function ActivityCard({ activity, place, onOpen, onToggleDone, sortable =
             <TimeLabel start={start} end={end} duration={activity.duration_minutes} />
           </div>
         )}
-        <button onClick={onOpen} className="min-w-0 flex-1 px-3 py-2.5 text-left hover:bg-elev" aria-label={`Ouvrir « ${activity.title} »`}>
+        <button onClick={onOpen} className="min-w-0 flex-1 px-3 py-2.5 text-left hover:bg-elev"
+          aria-label={`Ouvrir « ${activity.title} »${who ? ` · avec ${who}` : ""}`}>
           <p className={`font-semibold leading-snug ${activity.is_done ? "text-dim line-through" : ""}`}>{activity.title}</p>
           <span className="mt-0.5 block truncate text-xs text-dim">{details}</span>
+          <Participants ids={activity.traveler_ids} />
         </button>
         <div className="flex shrink-0 items-center gap-0.5 pr-1.5">
           {place?.lat != null && (

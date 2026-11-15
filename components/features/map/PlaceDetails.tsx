@@ -5,7 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { SelectField } from "@/components/ui/Field";
+import { Field, SelectField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { getLocalDb } from "@/lib/db/schema";
 import { activitiesForPlace } from "@/lib/db/places";
@@ -15,20 +15,23 @@ import { formatCoordinates } from "@/lib/geo";
 import { formatDayShort } from "@/lib/formatters";
 import type { Place } from "@/lib/types/planning";
 
-export function PlaceDetails({ place, tripId, dates, onEdit, onMove, onToggleFavorite, onAddToPlanning, onDelete }: {
+export function PlaceDetails({ place, tripId, dates, cityDays = [], onEdit, onMove, onToggleFavorite, onAddToPlanning, onDelete }: {
   place: Place;
   tripId: string;
   dates: string[];
+  /** Journées passées dans la ville du lieu : proposées en premier, en un geste. */
+  cityDays?: string[];
   onEdit: () => void;
   onMove: () => void;
   onToggleFavorite: () => void;
-  onAddToPlanning: (date: string | null) => Promise<void>;
+  onAddToPlanning: (date: string | null, time: string | null) => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
   const meta = placeMeta(place.category);
   const links = mapsLinks({ lat: place.lat, lng: place.lng, address: place.address, name: place.name });
   const linked = useLiveQuery(() => activitiesForPlace(getLocalDb(), tripId, place.id), [tripId, place.id]);
-  const [planDate, setPlanDate] = useState(dates[0] ?? "");
+  const [planDate, setPlanDate] = useState(cityDays[0] ?? dates[0] ?? "");
+  const [planTime, setPlanTime] = useState("");
   const [adding, setAdding] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Fiche en deux temps : un aperçu court, puis tous les détails à la demande.
@@ -102,16 +105,33 @@ export function PlaceDetails({ place, tripId, dates, onEdit, onMove, onToggleFav
       {place.url && <a href={place.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-night">Ouvrir le lien</a>}
       {links && <a href={links.apple} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-night">Ouvrir dans Plans (Apple)</a>}
 
-      <section ref={planRef} aria-label="Planification du lieu" className="grid grid-cols-[1fr_auto] items-end gap-2">
-        <SelectField label="Ajouter au planning" value={planDate} onChange={(e) => setPlanDate(e.target.value)}>
-          <option value="">Comme idée (sans date)</option>
-          {dates.map((d, i) => <option key={d} value={d}>Jour {i + 1} · {formatDayShort(d)}</option>)}
-        </SelectField>
+      <section ref={planRef} aria-label="Planification du lieu" className="flex flex-col gap-2">
+        {cityDays.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium text-dim">Vos jours à {place.city}</span>
+            <div role="group" aria-label={`Vos jours à ${place.city}`} className="flex flex-wrap gap-1.5">
+              {cityDays.slice(0, 8).map((d) => (
+                <button key={d} type="button" aria-pressed={planDate === d} onClick={() => setPlanDate(d)}
+                  className={`min-h-10 rounded-full border px-3 text-xs font-semibold ${planDate === d ? "border-transparent bg-teal text-on-accent" : "border-line-strong text-ink hover:bg-elev"}`}>
+                  Jour {dates.indexOf(d) + 1} · {formatDayShort(d)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="grid grid-cols-[1fr_7rem] items-end gap-2">
+          <SelectField label="Ajouter au planning" value={planDate} onChange={(e) => setPlanDate(e.target.value)}>
+            <option value="">Comme idée (sans date)</option>
+            {dates.map((d, i) => <option key={d} value={d}>Jour {i + 1} · {formatDayShort(d)}</option>)}
+          </SelectField>
+          <Field label="Heure" type="time" value={planDate ? planTime : ""} disabled={!planDate} onChange={(e) => setPlanTime(e.target.value)} />
+        </div>
         <Button variant="subtle" icon="plus" loading={adding} onClick={async () => {
           setAdding(true);
-          await onAddToPlanning(planDate || null);
+          await onAddToPlanning(planDate || null, planDate && planTime ? planTime : null);
+          setPlanTime("");
           setAdding(false);
-        }}>Ajouter</Button>
+        }}>Ajouter{planDate ? ` au ${formatDayShort(planDate)}${planTime ? ` à ${planTime}` : ""}` : " aux idées"}</Button>
       </section>
 
       <div className={`grid gap-2 ${place.lat != null ? "grid-cols-2" : ""}`}>

@@ -7,6 +7,8 @@ import { PLACE_CATEGORIES, PLACE_META } from "@/lib/places";
 import { formatCoordinates } from "@/lib/geo";
 import { fieldErrors } from "@/lib/validation/schemas";
 import { placeSchema, type PlaceForm as FormValues, type PlacePatch } from "@/lib/validation/place";
+import { useDraft } from "@/hooks/useDraft";
+import { DraftNotice } from "@/components/ui/DraftNotice";
 import type { Place } from "@/lib/types/planning";
 
 export function initialPlaceForm(place?: Place, draft?: Partial<FormValues>): FormValues {
@@ -25,13 +27,14 @@ export function initialPlaceForm(place?: Place, draft?: Partial<FormValues>): Fo
   };
 }
 
-export function PlaceForm({ initial, isNew, cities, onSubmit }: {
+export function PlaceForm({ draftKey, initial, isNew, cities, onSubmit }: {
+  draftKey?: string;
   initial: FormValues;
   isNew: boolean;
   cities: string[];
   onSubmit: (patch: PlacePatch) => Promise<void>;
 }) {
-  const [v, setV] = useState(initial);
+  const [v, setV, draft] = useDraft(draftKey, initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -50,6 +53,7 @@ export function PlaceForm({ initial, isNew, cities, onSubmit }: {
     setSaving(true);
     try {
       await onSubmit(parsed.data);
+      draft.done();
     } catch (err) {
       setFormError((err as Error).message);
       setSaving(false);
@@ -59,6 +63,7 @@ export function PlaceForm({ initial, isNew, cities, onSubmit }: {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <FormError message={formError} />
+      <DraftNotice draft={draft} />
       <Field label="Nom" value={v.name} onChange={set("name")} error={errors.name} maxLength={160} autoFocus={isNew && !v.name} />
       <SelectField label="Catégorie" value={v.category} onChange={set("category")} error={errors.category}>
         {PLACE_CATEGORIES.map((c) => <option key={c} value={c}>{PLACE_META[c].label}</option>)}

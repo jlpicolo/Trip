@@ -1,7 +1,7 @@
 # Japan Trip — Architecture technique
 
 > Statut : **toutes les phases terminées (1 à 6)**. Document vivant, mis à jour à chaque phase.
-> Dernière mise à jour : 11 novembre 2026 (import de lieux, parcours).
+> Dernière mise à jour : 15 novembre 2026 (saisie simplifiée, parcours par voyageur).
 
 ## 0. État du dépôt au démarrage
 
@@ -701,7 +701,31 @@ pas été mesurées séparément.
    abandonné après 30 s. Le test E2E n'appelle plus le vrai service (injoignable depuis l'environnement de test) :
    il rejoue une réponse réelle enregistrée ; le vrai service a été vérifié à la main sur Tokyo, Kyoto et Osaka.
 
-## 20. Décisions prises (détails secondaires)
+## 20. Saisie simplifiée et parcours par voyageur (novembre 2026)
+
+| Élément | Fichiers | Vérification |
+|---|---|---|
+| Brouillons : saisie conservée à la fermeture, reprise des seuls champs modifiés, effacés après enregistrement, à la déconnexion et après 14 jours | `lib/drafts.ts`, `hooks/useDraft.ts`, `components/ui/DraftNotice.tsx` (8 formulaires) | tests unitaires + E2E (hébergement, activité) |
+| Formulaires courts : hébergement et trajet réduits à l'essentiel, le reste dans « Plus de détails » (ouvert si erreur ou déjà rempli) | `components/ui/MoreDetails.tsx`, `StayForm.tsx`, `TransportForm.tsx` | E2E `stays`, `tickets`, accessibilité |
+| Ajout rapide en une ligne dans chaque journée (« 10:30 Fushimi Inari ») : heure lue, lieu de la carte rattaché s'il est unique, choix sinon | `lib/quick-add.ts`, `components/features/planning/QuickAdd.tsx`, `quickAddActivity` (`lib/db/places.ts`) | tests unitaires + E2E `planning` |
+| Planifier depuis la carte : « Vos jours à Kyoto » en un geste (hébergements et lieux déjà prévus dans la ville), heure facultative | `cityDays` (`lib/places.ts`), `PlaceDetails.tsx` | tests unitaires + E2E `map` |
+| Qui y va ? Participants par activité, « Mon parcours », parcours d'un autre voyageur, « Copier son parcours » / « Rejoindre sa journée », parcours par voyageur sur la carte | migration `20261115000000_activity_travelers.sql`, `lib/participants.ts`, planning, carte | tests SQL (56 assertions, local et Supabase réel) + unitaires + E2E `planning` |
+
+### Décisions
+
+- **Brouillons sur l'appareil** (localStorage, clé voyage + formulaire + fiche) : pas de synchronisation d'une saisie
+  inachevée. Seuls les champs modifiés sont réappliqués sur la version actuelle de la fiche : les changements d'un
+  autre voyageur sur les autres champs sont conservés. Le fichier d'un document n'est pas gardé (signalé).
+- **Ajout rapide** : l'heure n'est lue qu'avec un séparateur (« 10:30 », « 10h », « 9h-11h30 ») pour ne pas confondre
+  avec un nom (« 7 Eleven ») ; un horaire de fin avant le début n'est pas lu comme horaire. Le lieu n'est jamais créé
+  ni deviné : rattaché seulement s'il est unique, sinon l'utilisateur choisit parmi les possibilités.
+- **« Qui y va ? » plutôt que des copies de planning** (choix des voyageurs) : un seul planning commun, une liste de
+  participants par activité (vide = tout le groupe, comme pour les trajets). Copier le parcours de quelqu'un = rejoindre
+  ses activités : une modification d'horaire profite à tous, sans doublon. Tous les membres cochés sont stockés comme
+  « tout le groupe » ; le dernier participant ne peut pas se retirer (l'activité se supprime). Le choix du parcours
+  affiché est propre à l'appareil et partagé entre planning et carte.
+
+## 21. Décisions prises (détails secondaires)
 
 - Supabase Realtime non utilisé (consigne : pas de synchro permanente).
 - Dépenses individuelles : visibles par tous, **modifiables uniquement par leur propriétaire** (seule

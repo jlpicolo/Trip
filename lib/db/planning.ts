@@ -117,6 +117,12 @@ export const setActivityDone = (engine: SyncEngine, activity: Activity, done: bo
 
 export const deleteActivity = (engine: SyncEngine, activity: Activity) => engine.remove("activities", activity.id);
 
+/** Rejoindre le parcours d'un autre voyageur (un jour ou tout le voyage) : une modification par activité. */
+export async function joinActivities(engine: SyncEngine, changes: { activity: Activity; traveler_ids: string[] }[]) {
+  for (const c of changes) await engine.update("activities", c.activity.id, { traveler_ids: c.traveler_ids });
+  return changes.length;
+}
+
 /** Notes d'une journée : identifiant déterministe, fusion sans doublon entre appareils. */
 export async function saveDay(engine: SyncEngine, db: LocalDb, tripId: string, date: string, patch: Partial<Pick<TripDay, "title" | "city" | "notes" | "is_free">>) {
   const id = dayId(tripId, date);

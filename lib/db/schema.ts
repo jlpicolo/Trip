@@ -1,6 +1,7 @@
 import Dexie, { type Table } from "dexie";
 import { SYNC_TABLES, type ConflictRecord, type OutboxEntry, type RejectedMutation, type Shadow, type SyncTable, type SyncedRow } from "@/lib/types/sync";
 import type { LocalFile, PendingUpload } from "@/lib/types/tickets";
+import { clearDrafts } from "@/lib/drafts";
 import type { ActivityLogEntry, GroupMember, Profile } from "@/lib/types/trip";
 
 export interface MetaEntry {
@@ -63,6 +64,7 @@ export function getLocalDb(): LocalDb {
 
 /** Purge complète (déconnexion ou changement de compte sur l'appareil). */
 export async function wipeLocalDb(db: LocalDb): Promise<void> {
+  clearDrafts();
   await db.transaction("rw", db.tables, async () => {
     await Promise.all(db.tables.map((t) => t.clear()));
   });

@@ -5,6 +5,9 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import Link from "next/link";
+import { useState } from "react";
+import { QuickAdd } from "./QuickAdd";
+import type { QuickAdd as QuickAddValue } from "@/lib/quick-add";
 import { Icon } from "@/components/ui/Icon";
 import { formatDayLong } from "@/lib/formatters";
 import { TRANSPORT_META, transportTitle } from "@/lib/tickets";
@@ -65,7 +68,7 @@ export function ActivityList({ items, places, onOpen, onToggleDone, onReorder, l
  * Une étape du parcours : pastille sur le tracé, en-tête de journée, puis activités.
  * Une journée vide tient sur une ligne.
  */
-export function DaySection({ date, dayNumber, isToday, day, items, transports = [], stays = [], places, onOpen, onToggleDone, onReorder, onAdd, onEditDay }: {
+export function DaySection({ date, dayNumber, isToday, day, items, transports = [], stays = [], places, onOpen, onToggleDone, onReorder, onAdd, onQuickAdd, onEditDay, join }: {
   date: string;
   dayNumber: number;
   isToday: boolean;
@@ -77,12 +80,23 @@ export function DaySection({ date, dayNumber, isToday, day, items, transports = 
   onOpen: (a: Activity) => void;
   onToggleDone: (a: Activity) => void;
   onReorder: (a: Activity, newIndex: number) => void;
-  onAdd: () => void;
+  /** Formulaire complet, prérempli avec ce qui a déjà été tapé dans l'ajout rapide. */
+  onAdd: (prefill?: QuickAddValue | null) => void;
+  onQuickAdd: (q: QuickAddValue) => Promise<void>;
+  /** Parcours d'un autre voyageur affiché : rejoindre ses activités de ce jour. */
+  join?: { label: string; onJoin: () => void };
   onEditDay: () => void;
 }) {
   const title = formatDayLong(date);
   const empty = items.length === 0;
   const stayEvents = stayEventsFor(stays, date);
+  const [quick, setQuick] = useState(false);
+  const addButton = (cls: string) => (
+    <button onClick={() => setQuick(true)} aria-label={`Ajouter au ${title.toLowerCase()}`} aria-expanded={false}
+      className={`flex min-h-10 items-center gap-1 rounded-full px-3 font-semibold text-sakura hover:bg-sakura-soft ${cls}`}>
+      <Icon name="plus" size={16} /> Ajouter
+    </button>
+  );
   const STAY_LABEL = { check_in: "Arrivée", night: "Nuit", check_out: "Départ" } as const;
   return (
     <section id={`jour-${date}`} data-day={date} aria-labelledby={`titre-${date}`} className="relative scroll-mt-32 pl-8">
@@ -148,10 +162,7 @@ export function DaySection({ date, dayNumber, isToday, day, items, transports = 
       {empty ? (
         <div className="mt-1 flex items-center justify-between gap-2 text-sm">
           <span className="text-mute">{day?.is_free || transports.length > 0 || stayEvents.some((e) => e.kind !== "night") ? "" : "Rien de prévu"}</span>
-          <button onClick={onAdd} aria-label={`Ajouter au ${title.toLowerCase()}`}
-            className="flex min-h-10 items-center gap-1 rounded-full px-3 font-semibold text-sakura hover:bg-sakura-soft">
-            <Icon name="plus" size={16} /> Ajouter
-          </button>
+          {!quick && addButton("")}
         </div>
       ) : (
         <>
@@ -159,11 +170,17 @@ export function DaySection({ date, dayNumber, isToday, day, items, transports = 
             <ActivityList items={items} places={places} onOpen={onOpen} onToggleDone={onToggleDone} onReorder={onReorder}
               label={`Activités du ${title}`} />
           </div>
-          <button onClick={onAdd} aria-label={`Ajouter au ${title.toLowerCase()}`}
-            className="mt-1 flex min-h-10 items-center gap-1 rounded-full px-3 text-sm font-semibold text-sakura hover:bg-sakura-soft">
-            <Icon name="plus" size={16} /> Ajouter
-          </button>
+          {!quick && addButton("mt-1 text-sm")}
         </>
+      )}
+      {join && (
+        <button onClick={join.onJoin} className="mt-2 flex min-h-10 items-center gap-1.5 rounded-full border border-sakura/40 px-3 text-sm font-semibold text-sakura hover:bg-sakura-soft">
+          <Icon name="users" size={16} /> {join.label}
+        </button>
+      )}
+      {quick && (
+        <QuickAdd dayTitle={title} places={places} onAdd={onQuickAdd}
+          onFull={(q) => { setQuick(false); onAdd(q); }} onClose={() => setQuick(false)} />
       )}
     </section>
   );

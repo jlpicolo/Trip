@@ -306,6 +306,23 @@ select tests.ok((public.sync_push(jsonb_build_array(jsonb_build_object(
           'storage_path', '99999999-0000-0000-0000-000000000001/a.pdf'))))->0->>'status') = 'error',
   'document : chemin de stockage hors voyage refusé');
 
+-- Participants d'une activité (« Qui y va ? ») : membres du voyage uniquement
+select tests.login('00000000-0000-0000-0000-00000000000a');
+select tests.ok((public.sync_push(jsonb_build_array(jsonb_build_object(
+  'mutation_id', '10000000-0000-0000-0000-000000000031', 'table', 'activities', 'op', 'insert',
+  'id', '40000000-0000-0000-0000-000000000031',
+  'data', jsonb_build_object('trip_id', '20000000-0000-0000-0000-000000000001', 'title', 'Onsen', 'category', 'visit',
+          'traveler_ids', jsonb_build_array('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b')))))->0->>'status') = 'ok',
+  'activité : participants membres acceptés');
+select tests.ok((select traveler_ids = array['00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b']::uuid[]
+  from public.activities where id = '40000000-0000-0000-0000-000000000031'), 'activité : participants enregistrés');
+select tests.ok((public.sync_push(jsonb_build_array(jsonb_build_object(
+  'mutation_id', '10000000-0000-0000-0000-000000000032', 'table', 'activities', 'op', 'insert',
+  'id', '40000000-0000-0000-0000-000000000032',
+  'data', jsonb_build_object('trip_id', '20000000-0000-0000-0000-000000000001', 'title', 'Intrus', 'category', 'visit',
+          'traveler_ids', jsonb_build_array('00000000-0000-0000-0000-0000000000ee')))))->0->>'status') = 'error',
+  'activité : participant hors voyage refusé');
+
 -- ---------------------------------------------------------------------------
 -- 10. Anonyme : aucun accès
 -- ---------------------------------------------------------------------------

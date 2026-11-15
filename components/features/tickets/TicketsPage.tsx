@@ -24,6 +24,7 @@ import { DOCUMENT_CATEGORY_LABEL, concerns, nextTransport, transportTitle } from
 import { todayIn } from "@/lib/formatters";
 import { nowHm } from "@/lib/dashboard";
 import { toMessage } from "@/lib/errors/messages";
+import { draftKey } from "@/lib/drafts";
 import { DOCUMENT_CATEGORIES, type TripDocument } from "@/lib/types/tickets";
 
 type DrawerState =
@@ -176,7 +177,7 @@ function Tickets() {
             onCode={setCode} />
         )}
         {drawer?.kind === "transport-form" && (
-          <TransportForm key={drawer.id ?? "new"} trip={trip} travelers={travelers} isNew={!drawer.id}
+          <TransportForm key={drawer.id ?? "new"} trip={trip} travelers={travelers} isNew={!drawer.id} draftKey={draftKey(trip.id, "trajet", drawer.id)}
             initial={initialTransportForm(currentTransport)}
             onSubmit={async (patch) => {
               const id = await saveTransport(engine, trip.id, patch, currentTransport);
@@ -200,6 +201,7 @@ function Tickets() {
         )}
         {drawer?.kind === "doc-form" && (
           <DocumentForm key={drawer.id ?? "new"} trip={trip} travelers={travelers} transports={data.transports} stays={data.stays} isNew={!drawer.id}
+            draftKey={draftKey(trip.id, "document", drawer.id ?? `nouveau-${drawer.transportId ?? ""}-${drawer.date ?? ""}`)}
             initial={initialDocumentForm(currentDoc, drawer.id ? undefined : {
               transport_id: drawer.transportId ?? "", date: drawer.date ?? "",
               category: drawer.transportId ? (byId.get(drawer.transportId)?.kind === "plane" ? "flight" : "train") : "confirmation",

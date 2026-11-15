@@ -28,11 +28,13 @@ try {
     const d = dlg(p);
     await d.getByLabel("Nom de l'hébergement").fill(name);
     await d.getByLabel("Ville").fill(city);
-    await d.getByLabel("Arrivée").selectOption(inDate);
-    await d.getByLabel("Départ").selectOption(outDate);
-    if (inTime) await d.getByLabel("Dès").fill(inTime);
-    if (outTime) await d.getByLabel("Avant").fill(outTime);
-    if (coords) await d.getByLabel("Coordonnées GPS").fill(coords);
+    await d.getByLabel("Arrivée", { exact: true }).selectOption(inDate);
+    await d.getByLabel("Départ", { exact: true }).selectOption(outDate);
+    if (coords) await d.getByLabel("Position (lien Google Maps ou coordonnées)").fill(coords);
+    // Formulaire court : horaires et adresse japonaise sont dans « Plus de détails ».
+    if (inTime || outTime || addressLocal) await d.getByRole("button", { name: /Plus de détails/ }).click();
+    if (inTime) await d.getByLabel("Arrivée dès").fill(inTime);
+    if (outTime) await d.getByLabel("Départ avant").fill(outTime);
     if (addressLocal) await d.getByLabel("Adresse en japonais (pour le taxi)").fill(addressLocal);
     await d.getByRole("button", { name: "Ajouter l'hébergement" }).click();
     await d.getByRole("heading", { name }).waitFor();
@@ -47,11 +49,19 @@ try {
   await step("ajout d'un hôtel : nuits calculées, adresse pour le taxi, point sur la carte", async () => {
     await a.getByRole("button", { name: "Hébergement", exact: true }).click();
     const d = dlg(a);
-    await d.getByLabel("Arrivée").selectOption("2027-03-09");
-    await d.getByLabel("Départ").selectOption("2027-03-12");
+    await d.getByLabel("Arrivée", { exact: true }).selectOption("2027-03-09");
+    await d.getByLabel("Départ", { exact: true }).selectOption("2027-03-12");
     await d.getByText("3 nuits").waitFor();
     await d.getByRole("button", { name: "Ajouter l'hébergement" }).click();
     await d.getByText("Nom requis").waitFor();
+    await close(a);
+    // Brouillon : rouvrir le formulaire retrouve la saisie, « Effacer le brouillon » repart de zéro.
+    await a.getByRole("button", { name: "Hébergement", exact: true }).click();
+    await dlg(a).getByText(/Brouillon repris \(saisi aujourd'hui à \d\d:\d\d\)/).waitFor();
+    assert.equal(await dlg(a).getByLabel("Arrivée", { exact: true }).inputValue(), "2027-03-09");
+    await dlg(a).getByText("3 nuits").waitFor();
+    await dlg(a).getByRole("button", { name: "Effacer le brouillon" }).click();
+    assert.equal(await dlg(a).getByLabel("Arrivée", { exact: true }).inputValue(), "");
     await close(a);
     await addStay(a, { name: "Cross Hotel Osaka", city: "Osaka", inDate: "2027-03-09", outDate: "2027-03-12", inTime: "15:00", outTime: "11:00",
       coords: "34.6698, 135.5015", addressLocal: "大阪市中央区心斎橋筋2-5-15" });

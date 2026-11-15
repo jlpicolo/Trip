@@ -13,6 +13,8 @@ import { expenseSchema, parseRate, shareValue, type ExpenseForm as FormValues } 
 import { EXPENSE_CATEGORIES, SPLIT_MODES, type Expense, type KnownRate, type SplitMode } from "@/lib/types/budget";
 import type { ExpensePatch } from "@/lib/db/budget";
 import type { Traveler } from "@/hooks/useTrip";
+import { useDraft } from "@/hooks/useDraft";
+import { DraftNotice } from "@/components/ui/DraftNotice";
 import type { Trip } from "@/lib/types/trip";
 
 export function initialExpenseForm(trip: Trip, travelers: Traveler[], userId: string, today: string, known: KnownRate | null, e?: Expense): FormValues {
@@ -32,10 +34,11 @@ export function initialExpenseForm(trip: Trip, travelers: Traveler[], userId: st
   };
 }
 
-export function ExpenseForm({ trip, travelers, initial, isNew, known, onSubmit }: {
+export function ExpenseForm({ draftKey, trip, travelers, initial, isNew, known, onSubmit }: {
+  draftKey?: string;
   trip: Trip; travelers: Traveler[]; initial: FormValues; isNew: boolean; known: KnownRate | null; onSubmit: (patch: ExpensePatch) => Promise<void>;
 }) {
-  const [v, setV] = useState(initial);
+  const [v, setV, draft] = useDraft(draftKey, initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -84,6 +87,7 @@ export function ExpenseForm({ trip, travelers, initial, isNew, known, onSubmit }
     setSaving(true);
     try {
       await onSubmit(parsed.data);
+      draft.done();
     } catch (err) {
       setFormError((err as Error).message);
       setSaving(false);
@@ -94,6 +98,7 @@ export function ExpenseForm({ trip, travelers, initial, isNew, known, onSubmit }
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <FormError message={formError} />
+      <DraftNotice draft={draft} />
       <Field label="Libellé" value={v.title} onChange={set("title")} error={errors.title} maxLength={160} autoFocus={isNew} placeholder="Dîner à Dōtonbori" />
       <div className="grid grid-cols-[1fr_6.5rem] gap-3">
         <Field label="Montant" inputMode="decimal" value={v.amount} onChange={set("amount")} error={errors.amount} autoComplete="off" placeholder={v.currency === "JPY" ? "4800" : "12,50"} />

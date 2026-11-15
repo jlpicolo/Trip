@@ -16,7 +16,7 @@ let n = 0;
 
 const patch = (o: Partial<ActivityPatch>): ActivityPatch => ({
   title: "x", category: "visit", date: "2027-03-14", start_time: null, end_time: null, duration_minutes: null, description: null,
-  notes: null, url: null, estimated_cost_minor: null, estimated_cost_currency: null, travel_minutes_estimate: null, travel_mode: null, ...o,
+  notes: null, url: null, estimated_cost_minor: null, estimated_cost_currency: null, travel_minutes_estimate: null, travel_mode: null, traveler_ids: [], ...o,
 });
 const add = (o: Partial<ActivityPatch>, place: { address: string | null; lat: number | null; lng: number | null } | null = null) =>
   saveActivity(engine, db, TRIP, { activity: patch(o), place });

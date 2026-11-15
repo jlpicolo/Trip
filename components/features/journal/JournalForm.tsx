@@ -8,6 +8,8 @@ import { formatCoordinates } from "@/lib/geo";
 import { fieldErrors } from "@/lib/validation/schemas";
 import { journalSchema, type JournalForm as FormValues, type JournalPatch, type JournalPlace } from "@/lib/validation/journal";
 import { JOURNAL_CATEGORIES, type JournalEntry } from "@/lib/types/journal";
+import { useDraft } from "@/hooks/useDraft";
+import { DraftNotice } from "@/components/ui/DraftNotice";
 import type { Place } from "@/lib/types/planning";
 
 export function initialJournalForm(e?: JournalEntry, place?: Place, draft?: Partial<FormValues>): FormValues {
@@ -24,10 +26,11 @@ export function initialJournalForm(e?: JournalEntry, place?: Place, draft?: Part
   };
 }
 
-export function JournalForm({ initial, isNew, cities, onSubmit }: {
+export function JournalForm({ draftKey, initial, isNew, cities, onSubmit }: {
+  draftKey?: string;
   initial: FormValues; isNew: boolean; cities: string[]; onSubmit: (input: { entry: JournalPatch; place: JournalPlace }) => Promise<void>;
 }) {
-  const [v, setV] = useState(initial);
+  const [v, setV, draft] = useDraft(draftKey, initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -46,6 +49,7 @@ export function JournalForm({ initial, isNew, cities, onSubmit }: {
     setSaving(true);
     try {
       await onSubmit(parsed.data);
+      draft.done();
     } catch (err) {
       setFormError((err as Error).message);
       setSaving(false);
@@ -55,6 +59,7 @@ export function JournalForm({ initial, isNew, cities, onSubmit }: {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <FormError message={formError} />
+      <DraftNotice draft={draft} />
       <Field label="Titre" value={v.title} onChange={set("title")} error={errors.title} maxLength={160} autoFocus={isNew} placeholder="Okonomiyaki chez Mizuno" />
       <div className="grid grid-cols-2 gap-3">
         <SelectField label="Catégorie" value={v.category} onChange={set("category")} error={errors.category}>

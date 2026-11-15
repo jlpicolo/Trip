@@ -10,6 +10,8 @@ import { fieldErrors } from "@/lib/validation/schemas";
 import { personalSchema, type PersonalForm as FormValues } from "@/lib/validation/budget";
 import { PERSONAL_CATEGORIES, type KnownRate, type PersonalExpense } from "@/lib/types/budget";
 import type { PersonalPatch } from "@/lib/db/budget";
+import { useDraft } from "@/hooks/useDraft";
+import { DraftNotice } from "@/components/ui/DraftNotice";
 import type { Trip } from "@/lib/types/trip";
 
 export function initialPersonalForm(trip: Trip, today: string, known: KnownRate | null, p?: PersonalExpense): FormValues {
@@ -22,10 +24,11 @@ export function initialPersonalForm(trip: Trip, today: string, known: KnownRate 
   };
 }
 
-export function PersonalForm({ trip, initial, isNew, known, onSubmit }: {
+export function PersonalForm({ draftKey, trip, initial, isNew, known, onSubmit }: {
+  draftKey?: string;
   trip: Trip; initial: FormValues; isNew: boolean; known: KnownRate | null; onSubmit: (patch: PersonalPatch) => Promise<void>;
 }) {
-  const [v, setV] = useState(initial);
+  const [v, setV, draft] = useDraft(draftKey, initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -53,6 +56,7 @@ export function PersonalForm({ trip, initial, isNew, known, onSubmit }: {
     setSaving(true);
     try {
       await onSubmit(parsed.data);
+      draft.done();
     } catch (err) {
       setFormError((err as Error).message);
       setSaving(false);
@@ -62,6 +66,7 @@ export function PersonalForm({ trip, initial, isNew, known, onSubmit }: {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <FormError message={formError} />
+      <DraftNotice draft={draft} />
       <p className="text-xs text-mute">Dépense à votre charge : elle n&apos;entre jamais dans le pot commun.</p>
       <Field label="Libellé" value={v.title} onChange={set("title")} error={errors.title} maxLength={160} autoFocus={isNew} placeholder="Furoshiki" />
       <div className="grid grid-cols-[1fr_6.5rem] gap-3">

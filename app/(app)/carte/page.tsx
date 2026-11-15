@@ -25,19 +25,24 @@ import { importPlaces } from "@/lib/db/import";
 import { getEngine } from "@/lib/sync/client";
 import { getLocalDb } from "@/lib/db/schema";
 import { activitiesOfTrip, placesOfTrip } from "@/lib/db/planning";
-import { addPlaceToPlanning, deletePlace, movePlace, savePlace, setPlaceFavorite } from "@/lib/db/places";
-import { PLACE_CATEGORIES, PLACE_META, placeMeta } from "@/lib/places";
+import { quickAddActivity, deletePlace, movePlace, savePlace, setPlaceFavorite } from "@/lib/db/places";
+import { cityDays, PLACE_CATEGORIES, PLACE_META, placeMeta } from "@/lib/places";
 import { formatCoordinates } from "@/lib/geo";
 import { formatDayShort, tripDates } from "@/lib/formatters";
 import { toMessage } from "@/lib/errors/messages";
 import type { GeocodeResult } from "@/lib/geocoding";
 import type { PlaceForm as PlaceFormValues } from "@/lib/validation/place";
+import { draftKey } from "@/lib/drafts";
+import { useTravelers } from "@/hooks/useTrip";
+import { goes } from "@/lib/participants";
 import type { Place } from "@/lib/types/planning";
 
 type DrawerState = null | { kind: "details"; id: string } | { kind: "form"; id?: string; draft?: Partial<PlaceFormValues> } | { kind: "import" };
 
 function MapPage() {
-  const { trip } = useCurrentTrip();
+  const { trip, userId } = useCurrentTrip();
+  const loadedTravelers = useTravelers(trip.group_id);
+  const travelers = useMemo(() => loadedTravelers ?? [], [loadedTravelers]);
   const router = useRouter();
   const params = useSearchParams();
   const toast = useToast();
@@ -86,8 +91,26 @@ function MapPage() {
   const [mapStatus, setMapStatus] = useState<MapStatus>("loading");
   const close = useCallback(() => setDrawer(null), []);
 
-  const allRoutes = useMemo(() => (data ? buildDayRoutes({ dates, activities: data.activities, places: data.placeMap, stays: data.stays, transports: data.transports }) : []),
-    [data, dates]);
+  // Même préférence que le planning : le parcours du groupe, le mien ou celui d'un autre voyageur.
+  const [whoPref, setWhoPref] = useState<string>(() => {
+    try {
+      return localStorage.getItem("jt-planning-who") || "tous";
+    } catch {
+      return "tous";
+    }
+  });
+  const who = whoPref === "tous" || travelers.some((t) => t.id === whoPref) ? whoPref : "tous";
+  const changeWho = (v: string) => {
+    setWhoPref(v);
+    try {
+      localStorage.setItem("jt-planning-who", v);
+    } catch {
+      // Stockage indisponible : le choix vaut pour cette visite.
+    }
+  };
+  const allRoutes = useMemo(() => (data ? buildDayRoutes({ dates, places: data.placeMap, stays: data.stays, transports: data.transports,
+    activities: who === "tous" ? data.activities : data.activities.filter((a) => goes(a, who)) }) : []),
+    [data, dates, who]);
   const routes = useMemo(() => (mode !== "parcours" ? [] : routeDay ? allRoutes.filter((r) => r.date === routeDay) : allRoutes),
     [allRoutes, mode, routeDay]);
   const transit = useTransit(routes);
@@ -181,6 +204,14 @@ function MapPage() {
               </select>
             )}
           </div>
+          {mode === "parcours" && travelers.length > 1 && (
+            <select value={who} onChange={(e) => changeWho(e.target.value)} aria-label="Parcours de qui ?"
+              className="pointer-events-auto min-h-9 self-start rounded-full border border-line-strong bg-card/95 px-3 text-xs font-semibold text-ink shadow">
+              <option value="tous">Tout le groupe</option>
+              <option value={userId}>Mon parcours</option>
+              {travelers.filter((t) => t.id !== userId).map((t) => <option key={t.id} value={t.id}>Parcours de {t.display_name}</option>)}
+            </select>
+          )}
           {mode === "lieux" && (
           <div className="pointer-events-auto -mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none]" role="group" aria-label="Filtrer les lieux">
             <select value={day} onChange={(e) => setDay(e.target.value)} aria-label="Afficher les lieux d'une journée"
@@ -281,6 +312,7 @@ function MapPage() {
         {drawer?.kind === "details" && !current && <p className="text-sm text-dim">Ce lieu n&apos;existe plus.</p>}
         {drawer?.kind === "details" && current && (
           <PlaceDetails key={current.id} place={current} tripId={trip.id} dates={dates}
+            cityDays={cityDays(current.city, { dates, stays: data.stays, activities: data.activities, places: data.placeMap })}
             onEdit={() => setDrawer({ kind: "form", id: current.id })}
             onMove={() => {
               setDrawer(null);
@@ -288,8 +320,8 @@ function MapPage() {
               else setMoving({ id: current.id });
             }}
             onToggleFavorite={() => guard(() => setPlaceFavorite(engine, current, !current.is_favorite))}
-            onAddToPlanning={(date) => guard(() => addPlaceToPlanning(engine, db, trip.id, current, date),
-              date ? `Ajouté au ${formatDayShort(date)}.` : "Ajouté aux idées du planning.")}
+            onAddToPlanning={(date, time) => guard(() => quickAddActivity(engine, db, trip.id, date, { title: current.name, start_time: time, end_time: null, place: current }),
+              date ? `Ajouté au ${formatDayShort(date)}${time ? ` à ${time}` : ""}.` : "Ajouté aux idées du planning.")}
             onDelete={async () => {
               await guard(() => deletePlace(engine, current), "Lieu supprimé.");
               setSelectedId(null);
@@ -299,6 +331,7 @@ function MapPage() {
         )}
         {drawer?.kind === "form" && (
           <PlaceForm key={drawer.id ?? JSON.stringify(drawer.draft ?? {})} isNew={!drawer.id} cities={cities}
+            draftKey={draftKey(trip.id, "lieu", drawer.id ?? `nouveau-${drawer.draft?.name ?? ""}`)}
             initial={initialPlaceForm(current, drawer.draft)}
             onSubmit={async (patch) => {
               const fromSearch = !drawer.id && preview && patch.name === preview.name;

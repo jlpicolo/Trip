@@ -64,6 +64,9 @@ Stack : Next.js **16.4** (App Router, Turbopack) · React **19.3** · TypeScript
   polices embarquées par `next/font`. Palette « Nuit de Tokyo » : jetons `coral`, `sakura`, `night`, `teal`, `sun`.
 - Animations CSS d'apparition en `animation-fill-mode: backwards` (jamais `both`/`forwards` avec transform).
 - Champs numériques : `inputMode="decimal"` + saisie tamponnée (validation au blur).
+- Formulaires : état via `useDraft(draftKey, initial)` (brouillon repris à la réouverture, `draft.done()` après
+  enregistrement) + `<DraftNotice>` ; champs secondaires dans `<MoreDetails>` (formulaire tenant sur un écran).
+- Participants d'une activité (`traveler_ids`, vide = tout le groupe) : toujours via `lib/participants.ts`.
 - `AGENTS.md` et `docs/ARCHITECTURE.md` sont mis à jour en même temps que le code, phase par phase.
 - La synchro automatique passe par `createSyncScheduler` (`lib/sync/scheduler.ts`) : ne pas réintroduire
   de déclencheurs ad hoc.
@@ -89,7 +92,7 @@ Stack : Next.js **16.4** (App Router, Turbopack) · React **19.3** · TypeScript
 
 - `npm test` : tests unitaires (Vitest + fake-indexeddb), dont le moteur de synchro face à un faux serveur.
 - `npm run test:integration` : moteur de synchro contre le VRAI Supabase (crée puis supprime 5 comptes).
-- `npm run test:e2e` : Chromium, 2 voyageurs (collaboration + planning + carte + billets + hébergements + carnet + accueil + hors ligne + budget + import + parcours + accessibilité axe WCAG 2.1 AA),
+- `npm run test:e2e` : Chromium, 2 voyageurs (collaboration + planning + carte + billets + hébergements + carnet + accueil + hors ligne + budget + import + parcours + qui y va + ajout rapide + brouillons + accessibilité axe WCAG 2.1 AA),
   absence de débordement horizontal. App démarrée en **production** sur :3000 (`npm run build && npm start`) :
   le service worker est désactivé en dev. Aides communes : `tests/e2e/helpers.mjs`.
 - `npm run db:push:remote` : applique les migrations manquantes sur Supabase (API de gestion).

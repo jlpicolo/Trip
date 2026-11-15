@@ -10,6 +10,9 @@ import { fieldErrors } from "@/lib/validation/schemas";
 import { transportSchema, type TransportForm as FormValues, type TransportPatch } from "@/lib/validation/transport";
 import { TRANSPORT_KINDS, type Transport } from "@/lib/types/tickets";
 import type { Traveler } from "@/hooks/useTrip";
+import { useDraft } from "@/hooks/useDraft";
+import { DraftNotice } from "@/components/ui/DraftNotice";
+import { MoreDetails } from "@/components/ui/MoreDetails";
 import type { Trip } from "@/lib/types/trip";
 
 export function initialTransportForm(t?: Transport, defaultDate = ""): FormValues {
@@ -37,10 +40,11 @@ const shift = (iso: string, d: number) => {
   return x.toISOString().slice(0, 10);
 };
 
-export function TransportForm({ trip, travelers, initial, isNew, onSubmit }: {
+export function TransportForm({ draftKey, trip, travelers, initial, isNew, onSubmit }: {
+  draftKey?: string;
   trip: Trip; travelers: Traveler[]; initial: FormValues; isNew: boolean; onSubmit: (patch: TransportPatch) => Promise<void>;
 }) {
-  const [v, setV] = useState(initial);
+  const [v, setV, draft] = useDraft(draftKey, initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -61,6 +65,7 @@ export function TransportForm({ trip, travelers, initial, isNew, onSubmit }: {
     setSaving(true);
     try {
       await onSubmit(parsed.data);
+      draft.done();
     } catch (err) {
       setFormError((err as Error).message);
       setSaving(false);
@@ -70,35 +75,38 @@ export function TransportForm({ trip, travelers, initial, isNew, onSubmit }: {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <FormError message={formError} />
+      <DraftNotice draft={draft} />
       <SelectField label="Type" value={v.kind} onChange={set("kind")} error={errors.kind}>
         {TRANSPORT_KINDS.map((k) => <option key={k} value={k}>{TRANSPORT_META[k].label}</option>)}
       </SelectField>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Compagnie" value={v.carrier} onChange={set("carrier")} error={errors.carrier} maxLength={120} placeholder="JR West" />
-        <Field label="N° de vol / train" value={v.reference} onChange={set("reference")} error={errors.reference} maxLength={60} placeholder="Nozomi 21" />
-      </div>
       <Field label="Départ de" value={v.departure_name} onChange={set("departure_name")} error={errors.departure_name} maxLength={160} placeholder="Gare de Kyoto" />
-      <div className="grid grid-cols-[1fr_8rem] gap-3">
-        <SelectField label="Date de départ" value={v.departure_date} onChange={set("departure_date")} error={errors.departure_date}>
-          <option value="">Choisir…</option>
-          {dates.map((d) => <option key={d} value={d}>{formatDayShort(d)}</option>)}
-        </SelectField>
-        <Field label="Heure" type="time" value={v.departure_time} onChange={set("departure_time")} error={errors.departure_time} />
-      </div>
       <Field label="Arrivée à" value={v.arrival_name} onChange={set("arrival_name")} error={errors.arrival_name} maxLength={160} placeholder="Tokyo" />
-      <div className="grid grid-cols-[1fr_8rem] gap-3">
+      <SelectField label="Date" value={v.departure_date} onChange={set("departure_date")} error={errors.departure_date}>
+        <option value="">Choisir…</option>
+        {dates.map((d) => <option key={d} value={d}>{formatDayShort(d)}</option>)}
+      </SelectField>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Heure de départ" type="time" value={v.departure_time} onChange={set("departure_time")} error={errors.departure_time} />
+        <Field label="Heure d'arrivée" type="time" value={v.arrival_time} onChange={set("arrival_time")} error={errors.arrival_time} />
+      </div>
+      <MoreDetails values={v} errors={errors}
+        summary="compagnie, n° de train, arrivée un autre jour, places, réservation, voyageurs"
+        fields={["carrier", "reference", "arrival_date", "seat_info", "booking_ref", "booking_url", "traveler_ids", "notes"]}>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Compagnie" value={v.carrier} onChange={set("carrier")} error={errors.carrier} maxLength={120} placeholder="JR West" />
+          <Field label="N° de vol / train" value={v.reference} onChange={set("reference")} error={errors.reference} maxLength={60} placeholder="Nozomi 21" />
+        </div>
         <SelectField label="Date d'arrivée" value={v.arrival_date} onChange={set("arrival_date")} error={errors.arrival_date}>
           <option value="">Le même jour</option>
           {dates.filter((d) => !v.departure_date || d > v.departure_date).map((d) => <option key={d} value={d}>{formatDayShort(d)}</option>)}
         </SelectField>
-        <Field label="Heure" type="time" value={v.arrival_time} onChange={set("arrival_time")} error={errors.arrival_time} />
-      </div>
-      <Field label="Places (voiture, siège…)" value={v.seat_info} onChange={set("seat_info")} error={errors.seat_info} maxLength={400} placeholder="Voiture 7, sièges 12A à 12D" />
-      <Field label="Référence de réservation" value={v.booking_ref} onChange={set("booking_ref")} error={errors.booking_ref} maxLength={120} autoComplete="off" />
-      <Field label="Lien de la réservation" type="url" inputMode="url" value={v.booking_url} onChange={set("booking_url")} error={errors.booking_url} />
-      <TravelerPicker legend="Voyageurs concernés" travelers={travelers} value={v.traveler_ids}
-        onChange={(ids) => setV((x) => ({ ...x, traveler_ids: ids }))} hint="Aucun coché : tout le groupe." />
-      <TextAreaField label="Notes" value={v.notes} onChange={set("notes")} maxLength={10000} />
+        <Field label="Places (voiture, siège…)" value={v.seat_info} onChange={set("seat_info")} error={errors.seat_info} maxLength={400} placeholder="Voiture 7, sièges 12A à 12D" />
+        <Field label="Référence de réservation" value={v.booking_ref} onChange={set("booking_ref")} error={errors.booking_ref} maxLength={120} autoComplete="off" />
+        <Field label="Lien de la réservation" type="url" inputMode="url" value={v.booking_url} onChange={set("booking_url")} error={errors.booking_url} />
+        <TravelerPicker legend="Voyageurs concernés" travelers={travelers} value={v.traveler_ids}
+          onChange={(ids) => setV((x) => ({ ...x, traveler_ids: ids }))} hint="Aucun coché : tout le groupe." />
+        <TextAreaField label="Notes" value={v.notes} onChange={set("notes")} maxLength={10000} />
+      </MoreDetails>
       <Button type="submit" loading={saving} block>{isNew ? "Ajouter le trajet" : "Enregistrer"}</Button>
     </form>
   );

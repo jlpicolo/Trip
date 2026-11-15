@@ -113,7 +113,8 @@ try {
     await dlg.getByText("Pas encore dans le planning.").waitFor();
     await dlg.getByRole("button", { name: "Planifier" }).click();
     await dlg.getByLabel("Ajouter au planning").selectOption("2027-03-15");
-    await dlg.getByRole("button", { name: "Ajouter", exact: true }).click();
+    await dlg.getByLabel("Heure", { exact: true }).fill("12:00");
+    await dlg.getByRole("button", { name: "Ajouter au lun. 15 mars à 12:00" }).click();
     await dlg.getByRole("link", { name: /lun\. 15 mars.*Nishiki Market/ }).waitFor();
     await dlg.getByRole("link", { name: /lun\. 15 mars/ }).click();
     await a.waitForURL(/\/planning#jour-2027-03-15/);

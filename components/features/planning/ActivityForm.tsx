@@ -10,6 +10,10 @@ import { formatCoordinates } from "@/lib/geo";
 import { minorToInput } from "@/lib/money";
 import { fieldErrors } from "@/lib/validation/schemas";
 import { activitySchema, type ActivityForm as FormValues, type ActivityPatch, type PlaceFields } from "@/lib/validation/activity";
+import { useDraft } from "@/hooks/useDraft";
+import { DraftNotice } from "@/components/ui/DraftNotice";
+import { TravelerPicker } from "@/components/features/tickets/TravelerPicker";
+import type { Traveler } from "@/hooks/useTrip";
 import type { Trip } from "@/lib/types/trip";
 
 export function initialActivityForm(trip: Trip, activity?: Activity, place?: Place, date?: string | null): FormValues {
@@ -30,18 +34,21 @@ export function initialActivityForm(trip: Trip, activity?: Activity, place?: Pla
     travel_mode: activity?.travel_mode ?? "",
     address: place?.address ?? "",
     coords: formatCoordinates(place?.lat, place?.lng),
+    traveler_ids: activity?.traveler_ids ?? [],
   };
 }
 
-export function ActivityForm({ trip, dates, initial, existing, onSubmit, onDelete }: {
+export function ActivityForm({ draftKey, trip, dates, travelers = [], initial, existing, onSubmit, onDelete }: {
+  draftKey?: string;
   trip: Trip;
   dates: string[];
+  travelers?: Traveler[];
   initial: FormValues;
   existing?: Activity;
   onSubmit: (value: { activity: ActivityPatch; place: PlaceFields | null }) => Promise<void>;
   onDelete?: () => Promise<void>;
 }) {
-  const [v, setV] = useState(initial);
+  const [v, setV, draft] = useDraft(draftKey, initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -55,7 +62,7 @@ export function ActivityForm({ trip, dates, initial, existing, onSubmit, onDelet
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const parsed = activitySchema(trip).safeParse(v);
+    const parsed = activitySchema(trip, travelers.map((t) => t.id)).safeParse(v);
     if (!parsed.success) {
       setErrors(fieldErrors(parsed.error));
       setFormError("Vérifiez les champs signalés.");
@@ -66,6 +73,7 @@ export function ActivityForm({ trip, dates, initial, existing, onSubmit, onDelet
     setSaving(true);
     try {
       await onSubmit(parsed.data);
+      draft.done();
     } catch (err) {
       setFormError((err as Error).message);
       setSaving(false);
@@ -75,6 +83,7 @@ export function ActivityForm({ trip, dates, initial, existing, onSubmit, onDelet
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <FormError message={formError} />
+      <DraftNotice draft={draft} />
       <Field label="Titre" value={v.title} onChange={set("title")} error={errors.title} maxLength={160} autoFocus={!existing} />
       <SelectField label="Catégorie" value={v.category} onChange={set("category")} error={errors.category}>
         {ACTIVITY_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_META[c].label}</option>)}
@@ -83,6 +92,10 @@ export function ActivityForm({ trip, dates, initial, existing, onSubmit, onDelet
         <option value="">Non planifiée (idée)</option>
         {dates.map((d, i) => <option key={d} value={d}>Jour {i + 1} · {formatDayShort(d)}</option>)}
       </SelectField>
+      {travelers.length > 1 && (
+        <TravelerPicker legend="Qui y va ?" travelers={travelers} value={v.traveler_ids}
+          onChange={(ids) => setV((x) => ({ ...x, traveler_ids: ids }))} hint="Aucun coché : tout le groupe." />
+      )}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Début (facultatif)" type="time" value={v.start_time} onChange={set("start_time")} error={errors.start_time} disabled={!v.date} />
         <Field label="Fin (facultatif)" type="time" value={v.end_time} onChange={set("end_time")} error={errors.end_time} disabled={!v.start_time} />

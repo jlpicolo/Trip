@@ -21,6 +21,7 @@ import { EXPENSE_LABEL, PERSONAL_LABEL, SPLIT_LABEL } from "@/lib/budget/labels"
 import { formatDayShort, formatMoney, todayIn } from "@/lib/formatters";
 import { minorToInput, parseAmountToMinor } from "@/lib/money";
 import { toMessage } from "@/lib/errors/messages";
+import { draftKey } from "@/lib/drafts";
 import type { Expense, PersonalExpense } from "@/lib/types/budget";
 
 type Tab = "pot" | "perso" | "convertir";
@@ -217,7 +218,7 @@ export function BudgetPage() {
             onDelete={async () => { if (await guard(() => deleteExpense(engine, current), "Dépense supprimée.")) close(); }} />
         )}
         {drawer?.kind === "expense-form" && (
-          <ExpenseForm key={drawer.id ?? "new"} trip={trip} travelers={travelers} isNew={!drawer.id} known={fx.known}
+          <ExpenseForm key={drawer.id ?? "new"} trip={trip} travelers={travelers} isNew={!drawer.id} known={fx.known} draftKey={draftKey(trip.id, "depense", drawer.id)}
             initial={initialExpenseForm(trip, travelers, userId, today, fx.known, current)}
             onSubmit={async (patch) => {
               const id = await saveExpense(engine, trip.id, patch, current);
@@ -227,7 +228,7 @@ export function BudgetPage() {
         )}
         {drawer?.kind === "personal-form" && (
           <>
-            <PersonalForm key={drawer.id ?? "new"} trip={trip} isNew={!drawer.id} known={fx.known}
+            <PersonalForm key={drawer.id ?? "new"} trip={trip} isNew={!drawer.id} known={fx.known} draftKey={draftKey(trip.id, "depense-perso", drawer.id)}
               initial={initialPersonalForm(trip, today, fx.known, currentPersonal)}
               onSubmit={async (patch) => {
                 await savePersonal(engine, trip.id, userId, base, patch, currentPersonal);

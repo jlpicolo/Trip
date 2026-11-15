@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Drawer } from "@/components/ui/Drawer";
 import { Spinner } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
@@ -16,14 +16,29 @@ import { CalendarView } from "@/components/features/planning/CalendarView";
 import { DayStrip } from "@/components/features/planning/DayStrip";
 import { getEngine } from "@/lib/sync/client";
 import { getLocalDb } from "@/lib/db/schema";
-import { deleteActivity, reorderActivity, saveActivity, saveDay, setActivityDone } from "@/lib/db/planning";
+import { deleteActivity, joinActivities, reorderActivity, saveActivity, saveDay, setActivityDone } from "@/lib/db/planning";
 import { formatDayLong, formatDayShort, todayIn } from "@/lib/formatters";
 import { toMessage } from "@/lib/errors/messages";
+import { draftKey } from "@/lib/drafts";
+import { quickAddActivity } from "@/lib/db/places";
+import type { QuickAdd as QuickAddValue } from "@/lib/quick-add";
 import type { Activity } from "@/lib/types/planning";
+import { copyParcours, goes } from "@/lib/participants";
+import { useTravelers } from "@/hooks/useTrip";
+import { TravelersContext } from "@/components/features/planning/TravelersContext";
 
-type DrawerState = null | { kind: "activity"; activity?: Activity; date?: string | null } | { kind: "day"; date: string };
+type DrawerState = null | { kind: "activity"; activity?: Activity; date?: string | null; prefill?: QuickAddValue } | { kind: "day"; date: string };
 type View = "timeline" | "calendar";
 const VIEW_KEY = "jt-planning-view";
+const WHO_KEY = "jt-planning-who";
+
+function readWho(): string {
+  try {
+    return (typeof window !== "undefined" && localStorage.getItem(WHO_KEY)) || "tous";
+  } catch {
+    return "tous";
+  }
+}
 
 function readView(): View {
   try {
@@ -34,8 +49,20 @@ function readView(): View {
 }
 
 export default function PlanningPage() {
-  const { trip } = useCurrentTrip();
-  const data = usePlanning(trip);
+  const { trip, userId } = useCurrentTrip();
+  const raw = usePlanning(trip);
+  const loadedTravelers = useTravelers(trip.group_id);
+  const travelers = useMemo(() => loadedTravelers ?? [], [loadedTravelers]);
+  const travelerMap = useMemo(() => new Map(travelers.map((t) => [t.id, t])), [travelers]);
+  const members = travelers.map((t) => t.id);
+  // Parcours affiché (préférence de l'appareil) : tout le groupe, le mien, ou celui d'un autre voyageur.
+  const [whoPref, setWhoPref] = useState<string>(readWho);
+  const who = whoPref === "tous" || travelerMap.has(whoPref) ? whoPref : "tous";
+  const data = useMemo(() => {
+    if (!raw || who === "tous") return raw;
+    const keep = (list: Activity[]) => list.filter((a) => goes(a, who));
+    return { ...raw, byDate: new Map([...raw.byDate].map(([d, list]) => [d, keep(list)])), ideas: keep(raw.ideas), outside: keep(raw.outside) };
+  }, [raw, who]);
   const toast = useToast();
   const engine = getEngine();
   const db = getLocalDb();
@@ -78,7 +105,23 @@ export default function PlanningPage() {
     }
   };
 
-  if (!data) return <Spinner />;
+  const changeWho = (v: string) => {
+    setWhoPref(v);
+    try {
+      localStorage.setItem(WHO_KEY, v);
+    } catch {
+      // idem
+    }
+  };
+
+  if (!data || !raw) return <Spinner />;
+  const other = who !== "tous" && who !== userId ? travelerMap.get(who) : undefined;
+  const allActivities = [...raw.byDate.values()].flat();
+  const toJoin = other ? copyParcours(allActivities, other.id, userId, members) : [];
+  const join = (changes: typeof toJoin, label: string) => run(async () => {
+    const n = await joinActivities(engine, changes);
+    toast(`Vous avez rejoint ${n} activité${n > 1 ? "s" : ""} ${label}.`);
+  }, false);
   const selectedDate = selected ?? (data.dates.includes(today) ? today : data.dates[0]);
   const saved = () => toast(navigator.onLine ? "Enregistré." : "Enregistré sur l'appareil, envoyé au retour du réseau.");
   const run = async (fn: () => Promise<unknown>, message = true) => {
@@ -98,13 +141,20 @@ export default function PlanningPage() {
     <DaySection key={date} date={date} dayNumber={data.dates.indexOf(date) + 1} isToday={date === today}
       day={data.days.get(date)} items={data.byDate.get(date) ?? []} transports={data.transportsByDate.get(date)} stays={data.stays} places={data.places}
       onOpen={open} onToggleDone={toggleDone} onReorder={reorder}
-      onAdd={() => setDrawer({ kind: "activity", date })} onEditDay={() => setDrawer({ kind: "day", date })} />
+      onAdd={(prefill) => setDrawer({ kind: "activity", date, prefill: prefill ?? undefined })} onEditDay={() => setDrawer({ kind: "day", date })}
+      onQuickAdd={async (q) => { await quickAddActivity(engine, db, trip.id, date, q); }}
+      join={other ? (() => {
+        const changes = toJoin.filter((c) => c.activity.date === date);
+        return changes.length ? { label: `Rejoindre la journée de ${other.display_name} (${changes.length})`,
+          onJoin: () => join(changes, `de ${other.display_name} ce jour-là`) } : undefined;
+      })() : undefined} />
   );
 
   const editing = drawer?.kind === "activity" ? drawer.activity : undefined;
   const editingPlace = editing?.place_id ? data.places.get(editing.place_id) : undefined;
 
   return (
+    <TravelersContext.Provider value={travelerMap}>
     <div className="flex flex-col">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">Planning</h1>
@@ -121,6 +171,40 @@ export default function PlanningPage() {
       <p className="mb-4 text-sm text-dim">
         Les activités sont des propositions : ajoutez des idées sans horaire, laissez des journées libres.
       </p>
+
+      {travelers.length > 1 && (
+        <div className="mb-4 flex flex-col gap-2">
+          <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+            <span>Parcours affiché</span>
+            <select value={who} onChange={(e) => changeWho(e.target.value)}
+              className="min-h-10 min-w-0 flex-1 rounded-xl border border-line-strong bg-card px-3 text-ink">
+              <option value="tous">Tout le groupe</option>
+              <option value={userId}>Mon parcours</option>
+              {travelers.filter((t) => t.id !== userId).map((t) => <option key={t.id} value={t.id}>Parcours de {t.display_name}</option>)}
+            </select>
+          </label>
+          {who !== "tous" && (
+            <p className="text-xs text-mute">
+              Activités de tout le groupe, et celles où {who === userId ? "vous figurez" : `${other?.display_name} figure`} parmi les participants.
+            </p>
+          )}
+          {other && (
+            <Card className="flex flex-wrap items-center gap-2 border-sakura/40">
+              <p className="min-w-0 flex-1 text-sm">
+                {toJoin.length > 0
+                  ? <>Pour suivre le parcours de <strong>{other.display_name}</strong>, rejoignez ses {toJoin.length} activité{toJoin.length > 1 ? "s" : ""} où vous n&apos;êtes pas encore.</>
+                  : <>Vous suivez déjà tout le parcours de <strong>{other.display_name}</strong>.</>}
+              </p>
+              {toJoin.length > 0 && (
+                <button onClick={() => join(toJoin, `de ${other.display_name}`)}
+                  className="min-h-11 rounded-xl bg-coral px-4 text-sm font-semibold text-on-accent">
+                  Copier son parcours
+                </button>
+              )}
+            </Card>
+          )}
+        </div>
+      )}
 
       {data.ideas.length > 0 || view === "timeline" ? (
         <section aria-labelledby="titre-idees" className="mb-6">
@@ -169,8 +253,12 @@ export default function PlanningPage() {
         title={drawer?.kind === "day" ? formatDayLong(drawer.date) : editing ? "Modifier l'activité"
           : drawer?.kind === "activity" && drawer.date ? `Nouvelle activité · ${formatDayShort(drawer.date)}` : "Nouvelle idée"}>
         {drawer?.kind === "activity" && (
-          <ActivityForm key={editing ? `${editing.id}:${editing.version}` : `new:${drawer.date}`} trip={trip} dates={data.dates}
-            existing={editing} initial={initialActivityForm(trip, editing, editingPlace, drawer.date)}
+          <ActivityForm key={editing ? `${editing.id}:${editing.version}` : `new:${drawer.date}:${drawer.prefill?.title ?? ""}`} trip={trip} dates={data.dates} travelers={travelers}
+            draftKey={draftKey(trip.id, "activite", editing?.id ?? `nouvelle-${drawer.date ?? "idee"}${drawer.prefill ? `-${drawer.prefill.title}` : ""}`)}
+            existing={editing} initial={{
+              ...initialActivityForm(trip, editing, editingPlace, drawer.date),
+              ...(drawer.prefill && { title: drawer.prefill.title, start_time: drawer.prefill.start_time ?? "", end_time: drawer.prefill.end_time ?? "" }),
+            }}
             onSubmit={async (value) => {
               await saveActivity(engine, db, trip.id, value, editing);
               close();
@@ -191,5 +279,6 @@ export default function PlanningPage() {
         )}
       </Drawer>
     </div>
+    </TravelersContext.Provider>
   );
 }

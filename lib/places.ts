@@ -29,3 +29,29 @@ export function guessCategory(osmCategory: string, osmType: string): PlaceCatego
   if (/leisure:|tourism:(theme_park|zoo|aquarium)/.test(k)) return "activity";
   return "other";
 }
+
+const cityKey = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+/**
+ * Journées passées dans la ville d'un lieu, pour le planifier en un geste : nuits d'hébergement dans cette
+ * ville (jour d'arrivée et de départ compris) et journées où un autre lieu de la ville est déjà prévu.
+ */
+export function cityDays(city: string | null, { dates, stays, activities, places }: {
+  dates: string[];
+  stays: { city: string | null; check_in_date: string; check_out_date: string; deleted_at?: string | null }[];
+  activities: { date: string | null; place_id: string | null; deleted_at?: string | null }[];
+  places: Map<string, { city: string | null }>;
+}): string[] {
+  const c = cityKey(city);
+  if (!c) return [];
+  const days = new Set<string>();
+  for (const s of stays) {
+    if (s.deleted_at || cityKey(s.city) !== c) continue;
+    for (const d of dates) if (d >= s.check_in_date && d <= s.check_out_date) days.add(d);
+  }
+  for (const a of activities) {
+    if (a.deleted_at || !a.date || !a.place_id) continue;
+    if (cityKey(places.get(a.place_id)?.city) === c) days.add(a.date);
+  }
+  return dates.filter((d) => days.has(d));
+}

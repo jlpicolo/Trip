@@ -3,7 +3,7 @@
  * idées, journées libres, hors ligne. Prérequis : app démarrée. Lancement : npm run test:e2e
  */
 import assert from "node:assert/strict";
-import { BASE, SHOTS, admin, assertNoHorizontalScroll, cleanup, createTraveler, createTrip, launch, login, stepper } from "./helpers.mjs";
+import { BASE, SHOTS, admin, assertNoHorizontalScroll, cleanup, createTraveler, createTrip, eventually, launch, login, stepper } from "./helpers.mjs";
 
 const users = [];
 let trip;
@@ -27,6 +27,7 @@ try {
     day(page, date).locator("li[data-activity-id] p.font-semibold").allInnerTexts();
   const addActivity = async (page, date, fill) => {
     await day(page, date).getByRole("button", { name: /^Ajouter au/ }).click();
+    await day(page, date).getByRole("button", { name: "Formulaire complet" }).click();
     const dlg = page.getByRole("dialog");
     await fill(dlg);
     await dlg.getByRole("button", { name: "Ajouter l'activité" }).click();
@@ -69,6 +70,7 @@ try {
 
   await step("validation : fin avant début refusée avec un message clair", async () => {
     await day(a, "2027-03-14").getByRole("button", { name: /^Ajouter au/ }).click();
+    await day(a, "2027-03-14").getByRole("button", { name: "Formulaire complet" }).click();
     const dlg = a.getByRole("dialog");
     await dlg.getByLabel("Titre").fill("Incohérent");
     await dlg.getByLabel("Début (facultatif)").fill("10:00");
@@ -76,6 +78,16 @@ try {
     await dlg.getByRole("button", { name: "Ajouter l'activité" }).click();
     await dlg.getByText("La fin doit être après le début").waitFor();
     await dlg.getByRole("button", { name: "Fermer" }).first().click();
+    await dlg.waitFor({ state: "detached" });
+    // Fermer ne perd rien : la saisie revient en brouillon, qu'on efface ici.
+    await day(a, "2027-03-14").getByRole("button", { name: /^Ajouter au/ }).click();
+    await day(a, "2027-03-14").getByRole("button", { name: "Formulaire complet" }).click();
+    await dlg.getByText(/Brouillon repris/).waitFor();
+    assert.equal(await dlg.getByLabel("Titre").inputValue(), "Incohérent");
+    await dlg.getByRole("button", { name: "Effacer le brouillon" }).click();
+    assert.equal(await dlg.getByLabel("Titre").inputValue(), "");
+    await dlg.getByRole("button", { name: "Fermer" }).first().click();
+    await dlg.waitFor({ state: "detached" });
   });
 
   await step("activité sans horaire, puis activité horodatée rangée chronologiquement", async () => {
@@ -202,6 +214,32 @@ try {
     await b.screenshot({ path: `${SHOTS}/10-planning-mobile.png`, fullPage: false });
   });
 
+  await step("ajout rapide en une ligne : heure lue, lieu de la carte rattaché, on enchaîne", async () => {
+    const d = day(b, "2027-03-16");
+    await d.getByRole("button", { name: /^Ajouter au/ }).click();
+    const input = d.getByLabel("Ajouter au mardi 16 mars");
+    await input.fill("14h30-16h Fushimi");
+    await d.getByTestId("quick-preview").getByText("14:30–16:00 · Fushimi").waitFor();
+    await d.getByTestId("quick-preview").getByText("Fushimi Inari", { exact: true }).waitFor();
+    await input.press("Enter");
+    await d.getByRole("status").getByText("Ajouté : 14:30–16:00 · Fushimi").waitFor();
+    // Le champ reste ouvert et vide : on enchaîne, sans heure ni lieu.
+    assert.equal(await input.inputValue(), "");
+    await input.fill("9:00 Petit-déjeuner au konbini");
+    await d.getByTestId("quick-preview").getByText("sans lieu").waitFor();
+    await input.press("Enter");
+    await eventually(async () => assert.deepEqual(await titlesIn(b, "2027-03-16"), ["Petit-déjeuner au konbini", "Fushimi"]));
+    await d.getByRole("button", { name: "Fermer" }).click();
+    await eventually(async () => {
+      const { data } = await admin.from("activities").select("title,start_time,end_time,place_id").eq("trip_id", trip.tripId).eq("date", "2027-03-16");
+      const fushimi = data.find((r) => r.title === "Fushimi");
+      assert.equal(fushimi?.start_time, "14:30:00");
+      assert.equal(fushimi?.end_time, "16:00:00");
+      assert.ok(fushimi?.place_id, "lieu rattaché");
+      assert.equal(data.find((r) => r.title === "Petit-déjeuner au konbini")?.place_id, null);
+    }, { timeout: 30_000 });
+  });
+
   await step("Bruno ajoute une activité HORS LIGNE ; Alice la reçoit au retour du réseau", async () => {
     await ctxB.setOffline(true);
     await addActivity(b, "2027-03-14", async (dlg) => {
@@ -247,6 +285,38 @@ try {
     await a.screenshot({ path: `${SHOTS}/11-planning-calendrier.png`, fullPage: true });
     await a.reload();
     await a.getByRole("tab", { name: "Calendrier", selected: true }).waitFor();
+  });
+
+  await step("qui y va : Alice seule à l'onsen ; Bruno voit son parcours, puis copie celui d'Alice", async () => {
+    await a.getByRole("tab", { name: "Parcours" }).click();
+    await a.getByRole("button", { name: "Ouvrir « Onsen à Hakone »" }).click();
+    const dlg = a.getByRole("dialog");
+    await dlg.getByRole("group", { name: "Qui y va ?" }).getByText(alice.name, { exact: true }).click();
+    await dlg.getByRole("button", { name: "Enregistrer" }).click();
+    await dlg.waitFor({ state: "detached" });
+    await a.getByRole("button", { name: `Ouvrir « Onsen à Hakone » · avec ${alice.name}` }).waitFor();
+    await eventually(async () => {
+      const { data } = await admin.from("activities").select("traveler_ids").eq("trip_id", trip.tripId).eq("title", "Onsen à Hakone").single();
+      assert.deepEqual(data.traveler_ids, [alice.id]);
+    }, { timeout: 30_000 });
+
+    await b.goto(`${BASE}/planning`);
+    await b.getByRole("button", { name: `Ouvrir « Onsen à Hakone » · avec ${alice.name}` }).waitFor({ timeout: 30_000 });
+    await b.getByLabel("Parcours affiché").selectOption({ label: "Mon parcours" });
+    await eventually(async () => assert.deepEqual(await titlesIn(b, "2027-03-18"), []));
+    await b.getByLabel("Parcours affiché").selectOption({ label: `Parcours de ${alice.name}` });
+    assert.deepEqual(await titlesIn(b, "2027-03-18"), ["Onsen à Hakone"]);
+    await day(b, "2027-03-18").getByRole("button", { name: `Rejoindre la journée de ${alice.name} (1)` }).waitFor();
+    await b.getByRole("button", { name: "Copier son parcours" }).click();
+    await b.getByText(`Vous suivez déjà tout le parcours de ${alice.name}.`).waitFor();
+    await b.getByLabel("Parcours affiché").selectOption({ label: "Mon parcours" });
+    await eventually(async () => assert.deepEqual(await titlesIn(b, "2027-03-18"), ["Onsen à Hakone"]));
+    await assertNoHorizontalScroll(b, "planning, parcours d'un voyageur");
+    // Les deux voyageurs y vont = tout le groupe (liste vide), y compris un futur membre.
+    await eventually(async () => {
+      const { data } = await admin.from("activities").select("traveler_ids").eq("trip_id", trip.tripId).eq("title", "Onsen à Hakone").single();
+      assert.deepEqual(data.traveler_ids, []);
+    }, { timeout: 30_000 });
   });
 
   console.log(`\n${done.length} étapes OK`);

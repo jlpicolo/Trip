@@ -95,8 +95,14 @@ describe("validation d'une activité", () => {
   const schema = activitySchema({ start_date: "2027-03-09", end_date: "2027-03-30" });
   const base: ActivityForm = {
     title: "Fushimi Inari", category: "visit", date: "2027-03-14", start_time: "", end_time: "", duration: "", description: "",
-    notes: "", url: "", cost: "", cost_currency: "JPY", travel_minutes: "", travel_mode: "", address: "", coords: "",
+    notes: "", url: "", cost: "", cost_currency: "JPY", travel_minutes: "", travel_mode: "", address: "", coords: "", traveler_ids: [],
   };
+  it("qui y va : tout le monde coché = tout le groupe (liste vide)", () => {
+    const members = ["a", "b"];
+    const s2 = activitySchema({ start_date: "2027-03-09", end_date: "2027-03-30" }, members);
+    expect(s2.parse({ ...base, traveler_ids: ["a", "b"] }).activity.traveler_ids).toEqual([]);
+    expect(s2.parse({ ...base, traveler_ids: ["b"] }).activity.traveler_ids).toEqual(["b"]);
+  });
   it("activité minimale sans horaire", () => {
     const r = schema.parse(base);
     expect(r.activity).toMatchObject({ title: "Fushimi Inari", date: "2027-03-14", start_time: null, estimated_cost_minor: null });

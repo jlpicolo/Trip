@@ -27,6 +27,8 @@ export interface Activity extends SyncedRow {
   travel_mode: TravelMode | null;
   is_done: boolean;
   journal_entry_id: string | null;
+  /** Qui y va ? Vide (ou absent sur une ancienne copie locale) = tout le groupe. */
+  traveler_ids?: string[];
   created_by: string | null;
   updated_by: string | null;
   created_at: string;

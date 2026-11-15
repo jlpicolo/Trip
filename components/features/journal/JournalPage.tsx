@@ -19,6 +19,7 @@ import { deleteEntry, entriesOfTrip, planEntry, plannedFromJournal, saveEntry } 
 import { JOURNAL_META, PRIORITY_META, filterEntries, isJournalCategory } from "@/lib/journal";
 import { formatDayShort, tripDates } from "@/lib/formatters";
 import { toMessage } from "@/lib/errors/messages";
+import { draftKey } from "@/lib/drafts";
 import { JOURNAL_CATEGORIES } from "@/lib/types/journal";
 
 type DrawerState = null | { kind: "entry"; id: string } | { kind: "form"; id?: string };
@@ -144,7 +145,7 @@ export function JournalPage() {
             }} />
         )}
         {drawer?.kind === "form" && (
-          <JournalForm key={drawer.id ?? "new"} isNew={!drawer.id} cities={cities}
+          <JournalForm key={drawer.id ?? "new"} isNew={!drawer.id} cities={cities} draftKey={draftKey(trip.id, "carnet", drawer.id)}
             initial={initialJournalForm(current, current?.place_id ? data.places.get(current.place_id) : undefined,
               !drawer.id && category && isJournalCategory(category) ? { category, city: city ?? "" } : undefined)}
             onSubmit={async (input) => {

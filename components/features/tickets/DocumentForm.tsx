@@ -15,6 +15,8 @@ import { documentSchema, type DocumentForm as FormValues, type DocumentPatch } f
 import { CODE_FORMATS, DOCUMENT_CATEGORIES, type Transport, type TripDocument } from "@/lib/types/tickets";
 import type { Accommodation } from "@/lib/types/stays";
 import type { Traveler } from "@/hooks/useTrip";
+import { useDraft } from "@/hooks/useDraft";
+import { DraftNotice } from "@/components/ui/DraftNotice";
 import type { Trip } from "@/lib/types/trip";
 
 export function initialDocumentForm(d?: TripDocument, draft?: Partial<FormValues>): FormValues {
@@ -37,7 +39,8 @@ export function initialDocumentForm(d?: TripDocument, draft?: Partial<FormValues
 
 const KIND_LABEL = { file: "Fichier (PDF, image)", link: "Lien", code: "QR / code-barres" } as const;
 
-export function DocumentForm({ trip, travelers, transports, stays = [], initial, isNew, onSubmit }: {
+export function DocumentForm({ draftKey, trip, travelers, transports, stays = [], initial, isNew, onSubmit }: {
+  draftKey?: string;
   trip: Trip;
   travelers: Traveler[];
   transports: Transport[];
@@ -46,7 +49,7 @@ export function DocumentForm({ trip, travelers, transports, stays = [], initial,
   isNew: boolean;
   onSubmit: (patch: DocumentPatch, file: File | null) => Promise<void>;
 }) {
-  const [v, setV] = useState(initial);
+  const [v, setV, draft] = useDraft(draftKey, initial);
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -98,6 +101,7 @@ export function DocumentForm({ trip, travelers, transports, stays = [], initial,
     setSaving(true);
     try {
       await onSubmit(parsed.data, file);
+      draft.done();
     } catch (err) {
       setFormError((err as Error).message);
       setSaving(false);
@@ -108,6 +112,10 @@ export function DocumentForm({ trip, travelers, transports, stays = [], initial,
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <FormError message={formError} />
+      <DraftNotice draft={draft} />
+      {draft.restoredAt && isNew && v.kind === "file" && !file && (
+        <p className="-mt-2 text-sm text-dim">Le fichier n&apos;est pas gardé dans le brouillon : choisissez-le à nouveau.</p>
+      )}
       {isNew ? (
         <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="mb-1 text-sm font-medium text-dim">Type de document</legend>

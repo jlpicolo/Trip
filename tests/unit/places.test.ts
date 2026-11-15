@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { guessCategory } from "@/lib/places";
+import { cityDays, guessCategory } from "@/lib/places";
 import { placeSchema, type PlaceForm } from "@/lib/validation/place";
 import { searchPlaces, toResult } from "@/lib/geocoding";
 import { NetworkError } from "@/lib/sync/remote";
 import { LocalDb } from "@/lib/db/schema";
 import { SyncEngine } from "@/lib/sync/engine";
-import { activitiesForPlace, addPlaceToPlanning, deletePlace, movePlace, savePlace, setPlaceFavorite } from "@/lib/db/places";
+import { activitiesForPlace, quickAddActivity, deletePlace, movePlace, savePlace, setPlaceFavorite } from "@/lib/db/places";
 import { activitiesOfTrip } from "@/lib/db/planning";
 import type { Place } from "@/lib/types/planning";
 import { FakeServer } from "../helpers/fake-server";
@@ -98,12 +98,29 @@ describe("lieux (données locales + synchro)", () => {
   it("ajout au planning sans ressaisie : journée ou idée, lien conservé dans les deux sens", async () => {
     const id = await savePlace(engine, TRIP, patch);
     const place = await get(id);
-    await addPlaceToPlanning(engine, db, TRIP, place, "2027-03-14");
-    await addPlaceToPlanning(engine, db, TRIP, place, null);
+    const q = { title: place.name, start_time: "07:00", end_time: null, place };
+    await quickAddActivity(engine, db, TRIP, "2027-03-14", q);
+    await quickAddActivity(engine, db, TRIP, null, q);
     const acts = await activitiesOfTrip(db, TRIP);
-    expect(acts.map((a) => [a.title, a.date, a.category, a.place_id])).toEqual(expect.arrayContaining([
-      ["Fushimi Inari", "2027-03-14", "visit", id], ["Fushimi Inari", null, "idea", id],
+    // Une idée sans date ne garde pas d'horaire (un horaire exige une date).
+    expect(acts.map((a) => [a.title, a.date, a.start_time, a.category, a.place_id])).toEqual(expect.arrayContaining([
+      ["Fushimi Inari", "2027-03-14", "07:00:00", "visit", id], ["Fushimi Inari", null, null, "idea", id],
     ]));
     expect((await activitiesForPlace(db, TRIP, id)).map((a) => a.date)).toEqual(["2027-03-14", null]);
+  });
+});
+
+describe("journées dans la ville d'un lieu", () => {
+  const dates = ["2027-03-10", "2027-03-11", "2027-03-12", "2027-03-13", "2027-03-14", "2027-03-15"];
+  const places = new Map([["p1", { city: "Nara" }], ["p2", { city: "Tokyo" }]]);
+  it("nuits d'hébergement (arrivée et départ compris) et journées où la ville est déjà prévue", () => {
+    expect(cityDays("Kyōto", { dates, places,
+      stays: [{ city: "Kyoto", check_in_date: "2027-03-11", check_out_date: "2027-03-13" }, { city: "Kyoto", check_in_date: "2027-03-14", check_out_date: "2027-03-15", deleted_at: "x" }],
+      activities: [] })).toEqual(["2027-03-11", "2027-03-12", "2027-03-13"]);
+    expect(cityDays("nara", { dates, places, stays: [], activities: [{ date: "2027-03-14", place_id: "p1" }, { date: "2027-03-15", place_id: "p2" }, { date: null, place_id: "p1" }] }))
+      .toEqual(["2027-03-14"]);
+  });
+  it("lieu sans ville : aucune suggestion", () => {
+    expect(cityDays(null, { dates, places, stays: [], activities: [] })).toEqual([]);
   });
 });

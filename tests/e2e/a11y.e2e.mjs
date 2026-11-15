@@ -14,7 +14,8 @@ let trip;
 let browser;
 try {
   const alice = await createTraveler("Alice");
-  users.push(alice);
+  const bruno = await createTraveler("Bruno");
+  users.push(alice, bruno);
   trip = await createTrip(users);
   const ins = async (table, row) => {
     const { error } = await admin.from(table).insert({ id: crypto.randomUUID(), trip_id: trip.tripId, ...row });
@@ -25,7 +26,8 @@ try {
   await ins("activities", { title: "Fushimi Inari", date: "2027-03-14", start_time: "07:00", sort_key: 1024, category: "visit", place_id: placeId });
   const kiyomizu = crypto.randomUUID();
   await admin.from("places").insert({ id: kiyomizu, trip_id: trip.tripId, name: "Kiyomizu-dera", category: "monument", city: "Kyoto", lat: 34.9949, lng: 135.785 });
-  await ins("activities", { title: "Kiyomizu-dera", date: "2027-03-14", sort_key: 2048, category: "visit", place_id: kiyomizu });
+  // « Qui y va ? » : participants affichés sur la carte d'activité.
+  await ins("activities", { title: "Kiyomizu-dera", date: "2027-03-14", sort_key: 2048, category: "visit", place_id: kiyomizu, traveler_ids: [alice.id] });
   await ins("transports", { kind: "shinkansen", carrier: "JR", reference: "Nozomi 21", departure_date: "2027-03-20", departure_name: "Kyoto", arrival_name: "Tokyo" });
   await ins("accommodations", { name: "Hotel Gracery", city: "Kyoto", check_in_date: "2027-03-12", check_out_date: "2027-03-15" });
   await ins("journal_entries", { title: "Matcha à Uji", category: "food", priority: 1 });
@@ -76,6 +78,27 @@ try {
         report.push(...(await audit(p, `${path} · fenêtre (${theme})`)));
       });
     }
+    // Éléments ouverts dans la page (pas des fenêtres) : ajout rapide, « Plus de détails ».
+    const panels = [
+      ["/planning", "ajout rapide", async (pg) => {
+        await pg.getByRole("button", { name: /^Ajouter au samedi 13 mars/ }).click();
+        await pg.getByLabel("Ajouter au samedi 13 mars").fill("10:30 Fushimi");
+        await pg.getByTestId("quick-preview").waitFor();
+      }],
+      ["/hebergements", "formulaire complet", async (pg) => {
+        await pg.getByRole("button", { name: "Hébergement", exact: true }).click();
+        await pg.getByRole("dialog").getByRole("button", { name: /Plus de détails/ }).click();
+      }],
+    ];
+    for (const [path, name, open] of panels) {
+      await step(`${path} · ${name} (${theme})`, async () => {
+        await p.goto(`${BASE}${path}`);
+        await p.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 20_000 });
+        await open(p);
+        await p.waitForTimeout(500);
+        report.push(...(await audit(p, `${path} · ${name} (${theme})`)));
+      });
+    }
     await ctx.close();
   }
   if (report.length) {
@@ -83,7 +106,7 @@ try {
     for (const r of report) console.log(`- ${r.page} · ${r.id} (${r.impact}) : ${r.help}\n    ${r.nodes.join("\n    ")}`);
     process.exitCode = 1;
   } else {
-    console.log("\nAccessibilité : aucune violation WCAG 2.1 A/AA sur 38 écrans et fenêtres.");
+    console.log("\nAccessibilité : aucune violation WCAG 2.1 A/AA sur 42 écrans et fenêtres.");
   }
 } catch (e) {
   console.error("ÉCHEC", e);

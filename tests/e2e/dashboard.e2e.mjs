@@ -3,7 +3,7 @@
  * puis prochain trajet + billet en un geste, hébergement, préparation, favoris.
  */
 import assert from "node:assert/strict";
-import { BASE, SHOTS, admin, assertNoHorizontalScroll, cleanup, createTraveler, createTrip, launch, login, stepper } from "./helpers.mjs";
+import { BASE, SHOTS, admin, assertNoHorizontalScroll, cleanup, createTraveler, createTrip, eventually, launch, login, stepper } from "./helpers.mjs";
 
 const users = [];
 let trip;
@@ -71,6 +71,31 @@ try {
     await a.getByRole("link", { name: /Prochain hébergement/ }).click();
     await a.waitForURL(/\/hebergements\?sejour=/);
     await a.getByRole("dialog").getByRole("heading", { name: "Cross Hotel Osaka" }).waitFor();
+  });
+
+  await step("vol de nuit et escales tirées des hébergements ; une escale ouvre le planning de ses jours", async () => {
+    // Cas réel du groupe : départ le 9, arrivée le 10 ; la nuit du 9 se passe dans l'avion.
+    await admin.from("transports").update({ arrival_date: "2027-03-10" }).eq("trip_id", trip.tripId).eq("reference", "JL46");
+    await admin.from("accommodations").update({ check_in_date: "2027-03-10" }).eq("trip_id", trip.tripId).eq("name", "Cross Hotel Osaka");
+    await ins("accommodations", { name: "Ryokan Kyoto", city: "Kyoto", check_in_date: "2027-03-12", check_out_date: "2027-03-15" });
+    await ins("places", { name: "Kinkaku-ji", category: "monument", city: "Kyoto", lat: 35.0394, lng: 135.7292 });
+    await a.goto(`${BASE}/accueil`);
+    await prep("Nuits réservées").filter({ hasText: /5\s*\/20/ }).waitFor({ timeout: 30_000 });
+    const stamps = a.getByRole("list", { name: "Escales du voyage" });
+    await stamps.getByRole("link", { name: /^Osaka, du 10 mars au 12 mars \(2 nuits\)/ }).waitFor();
+    await stamps.getByRole("link", { name: /^Kyoto, du 12 mars au 15 mars \(3 nuits\)/ }).click();
+    await a.waitForURL(/\/planning\?escale=Kyoto&du=2027-03-12&au=2027-03-15/);
+    const panel = a.getByRole("region", { name: "Escale à Kyoto" });
+    await panel.getByText(/12 mars.*15 mars · 3 nuits/).waitFor();
+    assert.equal(await a.locator("section[data-day]").count(), 4, "seulement les 4 jours de l'escale");
+    await panel.getByLabel("Ajouter « Kinkaku-ji » au…").selectOption("2027-03-13");
+    await a.locator("#jour-2027-03-13").getByText("Kinkaku-ji", { exact: true }).waitFor();
+    await panel.getByText("Tous les lieux enregistrés à Kyoto sont déjà programmés.").waitFor();
+    await assertNoHorizontalScroll(a, "planning d'une escale");
+    await panel.getByRole("link", { name: "Tout le planning" }).click();
+    await eventually(async () => assert.equal(await a.locator("section[data-day]").count(), 22));
+    await a.goto(`${BASE}/hebergements`);
+    await a.getByText(/5 nuits réservées sur 20 · nuit du mar\. 9 mars en transport/).waitFor();
   });
 
   await step("export JSON et CSV depuis les paramètres", async () => {

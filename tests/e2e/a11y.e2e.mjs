@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { BASE, admin, cleanup, createTraveler, createTrip, launch, login, stepper } from "./helpers.mjs";
 
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
-const PAGES = ["/accueil", "/planning", "/carte", "/billets", "/hebergements", "/carnet", "/budget", "/plus", "/parametres", "/synchronisation", "/carte?parcours=2027-03-14"];
+const PAGES = ["/accueil", "/planning", "/carte", "/billets", "/hebergements", "/carnet", "/budget", "/plus", "/parametres", "/synchronisation", "/carte?parcours=2027-03-14", "/planning?escale=Kyoto&du=2027-03-12&au=2027-03-15"];
 
 const users = [];
 let trip;
@@ -106,7 +106,7 @@ try {
     for (const r of report) console.log(`- ${r.page} · ${r.id} (${r.impact}) : ${r.help}\n    ${r.nodes.join("\n    ")}`);
     process.exitCode = 1;
   } else {
-    console.log("\nAccessibilité : aucune violation WCAG 2.1 A/AA sur 42 écrans et fenêtres.");
+    console.log("\nAccessibilité : aucune violation WCAG 2.1 A/AA sur 44 écrans et fenêtres.");
   }
 } catch (e) {
   console.error("ÉCHEC", e);

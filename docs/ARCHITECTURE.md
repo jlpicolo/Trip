@@ -1,7 +1,7 @@
 # Japan Trip — Architecture technique
 
 > Statut : **toutes les phases terminées (1 à 6)**. Document vivant, mis à jour à chaque phase.
-> Dernière mise à jour : 15 novembre 2026 (saisie simplifiée, parcours par voyageur).
+> Dernière mise à jour : 21 novembre 2026 (escales, nuits en transport).
 
 ## 0. État du dépôt au démarrage
 
@@ -725,7 +725,24 @@ pas été mesurées séparément.
   « tout le groupe » ; le dernier participant ne peut pas se retirer (l'activité se supprime). Le choix du parcours
   affiché est propre à l'appareil et partagé entre planning et carte.
 
-## 21. Décisions prises (détails secondaires)
+## 21. Escales et nuits en transport (novembre 2026)
+
+| Élément | Fichiers | Vérification |
+|---|---|---|
+| Nuits en transport (vol de nuit : départ le 9, arrivée le 10) : ni manquantes ni à réserver, dans l'accueil et les hébergements | `transitNights`, `nightsReport` (`lib/stays.ts`), `preparationStats` | tests unitaires (données réelles du voyage) + E2E `dashboard`, `stays` |
+| Escales de l'accueil déduites des hébergements (villes, dates, nuits) au lieu de la liste des destinations | `stopoversFromStays` (`lib/stays.ts`), `app/(app)/accueil` | tests unitaires + E2E |
+| Une escale ouvre le planning limité à ses jours, avec les lieux de la ville encore à programmer (un jour à choisir, idée existante déplacée plutôt que dupliquée) | `lib/escale.ts`, `EscalePanel.tsx`, `/planning?escale=…&du=…&au=…` | tests unitaires + E2E `dashboard` + accessibilité |
+
+### Décisions
+
+- **Hébergements = source des escales** : la liste des destinations du voyage (réglages) peut devenir ancienne quand
+  le trajet change ; les hébergements disent où l'on dort réellement. Sans hébergement, les destinations restent
+  affichées, sans dates et sans lien. Deux hébergements consécutifs dans la même ville forment une seule escale.
+- **Jours d'une escale** : du jour d'arrivée au jour de départ compris (on est dans la ville ces deux jours-là).
+- **Nuit en transport** : uniquement si le trajet est saisi avec une date d'arrivée postérieure au départ ; sans
+  trajet saisi, la nuit reste signalée « sans hébergement » (rien n'est deviné).
+
+## 22. Décisions prises (détails secondaires)
 
 - Supabase Realtime non utilisé (consigne : pas de synchro permanente).
 - Dépenses individuelles : visibles par tous, **modifiables uniquement par leur propriétaire** (seule

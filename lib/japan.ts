@@ -5,6 +5,7 @@ const CITY_KANJI: Record<string, string> = {
   nagoya: "名古屋", takayama: "高山", shirakawago: "白川郷", yokohama: "横浜", kamakura: "鎌倉", kawaguchiko: "河口湖",
   okinawa: "沖縄", naha: "那覇", sendai: "仙台", matsumoto: "松本", nagasaki: "長崎", kumamoto: "熊本", kanagawa: "神奈川",
   koyasan: "高野山", uji: "宇治", ise: "伊勢", kagoshima: "鹿児島", hakodate: "函館", kanazawashi: "金沢",
+  shibuonsen: "渋温泉", yudanaka: "湯田中",
 };
 
 const key = (name: string) => name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z]/g, "");

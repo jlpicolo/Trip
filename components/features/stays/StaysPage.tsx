@@ -82,8 +82,10 @@ function Stays() {
   const byId = new Map(stays.map((s) => [s.id, s]));
   const docById = new Map(data.documents.map((d) => [d.id, d]));
   const docsOf = (id: string) => data.documents.filter((d) => d.accommodation_id === id);
-  const report = nightsReport(stays, trip.start_date, trip.end_date);
-  const totalNights = tripNights(trip.start_date, trip.end_date).length;
+  const report = nightsReport(stays, trip.start_date, trip.end_date, data.transports);
+  // Les nuits en transport (vol de nuit…) ne sont pas à réserver.
+  const totalNights = tripNights(trip.start_date, trip.end_date).length - report.transit.length;
+  const reserved = totalNights - report.uncovered.length;
   const current = drawer && (drawer.kind === "stay" || drawer.kind === "stay-form") && drawer.id ? byId.get(drawer.id) : undefined;
   const currentDoc = drawer && (drawer.kind === "doc" || drawer.kind === "doc-form") && drawer.id ? docById.get(drawer.id) : undefined;
 
@@ -99,7 +101,10 @@ function Stays() {
         <div>
           <h1 className="text-3xl font-bold">Hébergements</h1>
           {stays.length > 0 && (
-            <p className="text-sm text-dim">{totalNights - report.uncovered.length} nuit{totalNights - report.uncovered.length > 1 ? "s" : ""} réservée{totalNights - report.uncovered.length > 1 ? "s" : ""} sur {totalNights}</p>
+            <p className="text-sm text-dim">
+              {reserved} nuit{reserved > 1 ? "s" : ""} réservée{reserved > 1 ? "s" : ""} sur {totalNights}
+              {report.transit.length > 0 && ` · ${report.transit.length === 1 ? `nuit du ${formatDayShort(report.transit[0])}` : `${report.transit.length} nuits`} en transport`}
+            </p>
           )}
         </div>
         <Button icon="plus" onClick={() => setDrawer({ kind: "stay-form" })}>Hébergement</Button>

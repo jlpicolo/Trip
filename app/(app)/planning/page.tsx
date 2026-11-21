@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Drawer } from "@/components/ui/Drawer";
 import { Spinner } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
@@ -16,7 +17,7 @@ import { CalendarView } from "@/components/features/planning/CalendarView";
 import { DayStrip } from "@/components/features/planning/DayStrip";
 import { getEngine } from "@/lib/sync/client";
 import { getLocalDb } from "@/lib/db/schema";
-import { deleteActivity, joinActivities, reorderActivity, saveActivity, saveDay, setActivityDone } from "@/lib/db/planning";
+import { deleteActivity, joinActivities, moveActivity, reorderActivity, saveActivity, saveDay, setActivityDone } from "@/lib/db/planning";
 import { formatDayLong, formatDayShort, todayIn } from "@/lib/formatters";
 import { toMessage } from "@/lib/errors/messages";
 import { draftKey } from "@/lib/drafts";
@@ -25,6 +26,10 @@ import type { QuickAdd as QuickAddValue } from "@/lib/quick-add";
 import type { Activity } from "@/lib/types/planning";
 import { copyParcours, goes } from "@/lib/participants";
 import { useTravelers } from "@/hooks/useTrip";
+import { EscalePanel } from "@/components/features/planning/EscalePanel";
+import { escaleDates, placesToSchedule } from "@/lib/escale";
+import { stopoversFromStays } from "@/lib/stays";
+import { sameCity } from "@/lib/japan";
 import { TravelersContext } from "@/components/features/planning/TravelersContext";
 
 type DrawerState = null | { kind: "activity"; activity?: Activity; date?: string | null; prefill?: QuickAddValue } | { kind: "day"; date: string };
@@ -48,7 +53,8 @@ function readView(): View {
   }
 }
 
-export default function PlanningPage() {
+function PlanningPage() {
+  const params = useSearchParams();
   const { trip, userId } = useCurrentTrip();
   const raw = usePlanning(trip);
   const loadedTravelers = useTravelers(trip.group_id);
@@ -58,11 +64,18 @@ export default function PlanningPage() {
   // Parcours affiché (préférence de l'appareil) : tout le groupe, le mien, ou celui d'un autre voyageur.
   const [whoPref, setWhoPref] = useState<string>(readWho);
   const who = whoPref === "tous" || travelerMap.has(whoPref) ? whoPref : "tous";
+  // Escale ouverte depuis l'accueil (?escale=Kyoto&du=…&au=…) : seuls ses jours sont affichés.
+  const escaleCity = params.get("escale");
+  const escale = useMemo(() => {
+    const dates = raw && escaleCity ? escaleDates(raw.dates, params.get("du"), params.get("au")) : null;
+    return dates && escaleCity ? { city: escaleCity, dates } : null;
+  }, [raw, escaleCity, params]);
   const data = useMemo(() => {
-    if (!raw || who === "tous") return raw;
-    const keep = (list: Activity[]) => list.filter((a) => goes(a, who));
-    return { ...raw, byDate: new Map([...raw.byDate].map(([d, list]) => [d, keep(list)])), ideas: keep(raw.ideas), outside: keep(raw.outside) };
-  }, [raw, who]);
+    if (!raw) return raw;
+    const keep = (list: Activity[]) => (who === "tous" ? list : list.filter((a) => goes(a, who)));
+    return { ...raw, dates: escale?.dates ?? raw.dates, byDate: new Map([...raw.byDate].map(([d, list]) => [d, keep(list)])),
+      ideas: keep(raw.ideas), outside: escale ? [] : keep(raw.outside) };
+  }, [raw, who, escale]);
   const toast = useToast();
   const engine = getEngine();
   const db = getLocalDb();
@@ -138,7 +151,7 @@ export default function PlanningPage() {
   const destinations = trip.destinations.map((d) => d.name);
 
   const daySection = (date: string) => (
-    <DaySection key={date} date={date} dayNumber={data.dates.indexOf(date) + 1} isToday={date === today}
+    <DaySection key={date} date={date} dayNumber={raw.dates.indexOf(date) + 1} isToday={date === today}
       day={data.days.get(date)} items={data.byDate.get(date) ?? []} transports={data.transportsByDate.get(date)} stays={data.stays} places={data.places}
       onOpen={open} onToggleDone={toggleDone} onReorder={reorder}
       onAdd={(prefill) => setDrawer({ kind: "activity", date, prefill: prefill ?? undefined })} onEditDay={() => setDrawer({ kind: "day", date })}
@@ -206,7 +219,18 @@ export default function PlanningPage() {
         </div>
       )}
 
-      {data.ideas.length > 0 || view === "timeline" ? (
+      {escale && (
+        <EscalePanel city={escale.city} dates={escale.dates}
+          nights={raw.stays.length ? stopoversFromStays(raw.stays).find((e) => e.from === escale.dates[0] && sameCity(e.city, escale.city))?.nights ?? null : null}
+          toSchedule={placesToSchedule(escale.city, raw.places.values(), [...raw.byDate.values()].flat().concat(raw.ideas, raw.outside))}
+          onSchedule={(item, date) => run(async () => {
+            if (item.idea) await moveActivity(engine, db, trip.id, item.idea, date);
+            else await quickAddActivity(engine, db, trip.id, date, { title: item.place.name, start_time: null, end_time: null, place: item.place });
+            toast(`« ${item.place.name} » ajouté au ${formatDayShort(date)}.`);
+          }, false)} />
+      )}
+
+      {!escale && (data.ideas.length > 0 || view === "timeline") ? (
         <section aria-labelledby="titre-idees" className="mb-6">
           <SectionTitle action={
             <button onClick={() => setDrawer({ kind: "activity", date: null })} className="flex min-h-11 items-center gap-1 px-2 text-sm font-semibold text-sakura">
@@ -281,4 +305,8 @@ export default function PlanningPage() {
     </div>
     </TravelersContext.Provider>
   );
+}
+
+export default function Page() {
+  return <Suspense fallback={<Spinner />}><PlanningPage /></Suspense>;
 }

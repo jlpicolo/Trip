@@ -67,6 +67,8 @@ Stack : Next.js **16.4** (App Router, Turbopack) · React **19.3** · TypeScript
 - Formulaires : état via `useDraft(draftKey, initial)` (brouillon repris à la réouverture, `draft.done()` après
   enregistrement) + `<DraftNotice>` ; champs secondaires dans `<MoreDetails>` (formulaire tenant sur un écran).
 - Participants d'une activité (`traveler_ids`, vide = tout le groupe) : toujours via `lib/participants.ts`.
+- Escales et nuits : déduites des hébergements (`stopoversFromStays`), jamais de `trip.destinations` quand des
+  hébergements existent ; une nuit en transport (`transitNights`) n'est pas « sans hébergement ».
 - `AGENTS.md` et `docs/ARCHITECTURE.md` sont mis à jour en même temps que le code, phase par phase.
 - La synchro automatique passe par `createSyncScheduler` (`lib/sync/scheduler.ts`) : ne pas réintroduire
   de déclencheurs ad hoc.

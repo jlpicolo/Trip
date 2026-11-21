@@ -16,12 +16,12 @@ import { expensesOfTrip, settlementsOfTrip } from "@/lib/db/budget";
 import { balances } from "@/lib/budget/balances";
 import { nowHm, preparationStats } from "@/lib/dashboard";
 import { nextTransport, transportTitle, TRANSPORT_META } from "@/lib/tickets";
-import { stayForNight, sortStays } from "@/lib/stays";
+import { stayForNight, sortStays, stopoversFromStays } from "@/lib/stays";
 import { FullscreenCode } from "@/components/features/tickets/FullscreenCode";
 import type { TripDocument } from "@/lib/types/tickets";
 import { describeGroup, groupActivity } from "@/lib/activity";
 import { categoryMeta, hm } from "@/lib/planning";
-import { cityKanji, sameCity } from "@/lib/japan";
+import { cityKanji } from "@/lib/japan";
 import { formatDate, formatMoney, formatRelative, todayIn, tripDates, tripPhase } from "@/lib/formatters";
 import type { SyncedRow } from "@/lib/types/sync";
 
@@ -50,7 +50,7 @@ export default function DashboardPage() {
     const stay = tonight ?? sortStays(stays).find((x) => x.check_in_date >= today) ?? null;
     const prep = preparationStats({
       dates: tripDates(trip.start_date, trip.end_date), start: trip.start_date, end: trip.end_date, activities,
-      freeDays: new Set([...days.values()].filter((d) => d.is_free).map((d) => d.date)), stays, entries,
+      freeDays: new Set([...days.values()].filter((d) => d.is_free).map((d) => d.date)), stays, transports, entries,
       planned: new Set(activities.map((a) => a.journal_entry_id).filter((x): x is string => !!x)),
     });
     const budget = expenses.length === 0 ? null : {
@@ -58,7 +58,7 @@ export default function DashboardPage() {
       mine: balances([userId], expenses, settlements).get(userId) ?? 0,
     };
     return {
-      budget, activity, days, log, transport, stay, tonight: !!tonight, prep, transportCount: transports.length,
+      budget, activity, days, log, transport, stay, tonight: !!tonight, prep, transportCount: transports.length, stopovers: stopoversFromStays(stays),
       codes: transport ? docs.filter((d) => d.transport_id === transport.id && d.kind === "code") : [],
       favorites: [...places.values()].filter((p) => p.is_favorite).sort((a, b) => a.name.localeCompare(b.name, "fr")),
     };
@@ -66,13 +66,15 @@ export default function DashboardPage() {
   const nameOf = (id: string | null) => travelers?.find((t) => t.id === id)?.display_name ?? "Un voyageur";
   const colorOf = (id: string | null) => travelers?.find((t) => t.id === id)?.color ?? "var(--text-mute)";
 
-  const first = trip.destinations[0];
-  const last = trip.destinations.at(-1);
-  // Dates d'une escale : journées du planning dont la ville correspond (aucune date inventée).
-  const stops = trip.destinations.map((d) => {
-    const dates = data ? [...data.days.values()].filter((day) => sameCity(day.city, d.name)).map((day) => day.date).sort() : [];
-    return { ...d, kanji: cityKanji(d.name), from: dates[0], to: dates.at(-1) };
-  });
+  // Escales : déduites des hébergements (villes et dates réelles). Sans hébergement, la liste des destinations
+  // du voyage, sans dates.
+  const fromStays = data?.stopovers ?? [];
+  const stops = fromStays.length > 0
+    ? fromStays.map((e) => ({ id: `${e.city}-${e.from}`, name: e.city, kanji: cityKanji(e.city), from: e.from, to: e.to, nights: e.nights }))
+    : trip.destinations.map((d) => ({ id: d.id, name: d.name, kanji: cityKanji(d.name), from: undefined, to: undefined, nights: 0 }));
+  const first = stops[0];
+  const last = stops.at(-1);
+  const cityCount = new Set(stops.map((s) => s.name.toLowerCase())).size;
   const groups = data ? groupActivity(data.log).slice(0, 6) : [];
 
   return (
@@ -92,7 +94,7 @@ export default function DashboardPage() {
         <span aria-hidden="true" className="absolute right-[24%] top-[46%] h-1.5 w-2.5 rotate-[30deg] rounded-[60%_40%_60%_40%] bg-sakura opacity-70" />
         <span aria-hidden="true" className="absolute right-[12%] top-[60%] h-1.5 w-2.5 -rotate-[20deg] rounded-[60%_40%_60%_40%] bg-sakura opacity-60" />
         <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-sakura">Carte d&apos;embarquement</p>
-        {first && last && first.id !== last.id ? (
+        {first && last && first.name !== last.name ? (
           <div className="relative mt-5 flex items-center gap-3">
             <CityCode name={first.name} />
             <span aria-hidden="true" className="relative h-0.5 flex-1" style={{ background: "repeating-linear-gradient(90deg, var(--sakura) 0 6px, transparent 6px 11px)" }}>
@@ -108,7 +110,7 @@ export default function DashboardPage() {
           <Stat value={phase.phase === "before" ? `J-${phase.daysLeft}` : phase.phase === "during" ? `Jour ${phase.dayNumber}` : "Fini"}
             label={phase.phase === "before" ? (phase.daysLeft === 0 ? "c'est le départ" : "avant le départ") : phase.phase === "during" ? `sur ${phase.totalDays}` : "voyage terminé"} accent />
           <Stat value={String(phase.totalDays)} label={`jours · dès le ${formatDate(trip.start_date, { day: "numeric", month: "short" })}`} />
-          <Stat value={String(trip.destinations.length)} label={trip.destinations.length > 1 ? "villes" : "ville"} />
+          <Stat value={String(cityCount)} label={cityCount > 1 ? "villes" : "ville"} />
         </div>
         {phase.phase === "during" && (
           <div className="relative mt-3 h-1.5 overflow-hidden rounded-full bg-card/55" role="progressbar" aria-valuenow={phase.percent}
@@ -126,16 +128,35 @@ export default function DashboardPage() {
           </div>
           {/* Défilement horizontal atteignable au clavier (focus puis flèches). */}
           <ul tabIndex={0} aria-label="Escales du voyage" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] focus-visible:outline-offset-[-2px]">
-            {stops.map((s, i) => (
-              <li key={s.id} className="w-[84px] shrink-0 rounded-2xl border-[1.5px] border-dashed border-line-strong bg-card px-1.5 py-2 text-center">
-                <p aria-hidden="true" className="font-display text-lg font-extrabold leading-tight" style={{ color: STAMP_COLORS[i % STAMP_COLORS.length] }}>
-                  {s.kanji ?? s.name.slice(0, 2)}
-                </p>
-                <p className="truncate text-xs font-bold">{s.name}</p>
-                <p className="text-[11px] text-mute">{s.from ? rangeLabel(s.from, s.to!) : `Étape ${i + 1}`}</p>
-              </li>
-            ))}
+            {stops.map((s, i) => {
+              const stamp = (
+                <>
+                  <p aria-hidden="true" className="font-display text-lg font-extrabold leading-tight" style={{ color: STAMP_COLORS[i % STAMP_COLORS.length] }}>
+                    {s.kanji ?? s.name.slice(0, 2)}
+                  </p>
+                  <p className="truncate text-xs font-bold">{s.name}</p>
+                  <p className="text-[11px] text-mute">{s.from && s.to ? rangeLabel(s.from, s.to) : `Étape ${i + 1}`}</p>
+                </>
+              );
+              return (
+                <li key={s.id} className="w-[84px] shrink-0">
+                  {s.from && s.to ? (
+                    // Un appui ouvre le planning limité aux jours de l'escale, pour la programmer plus facilement.
+                    <Link href={`/planning?escale=${encodeURIComponent(s.name)}&du=${s.from}&au=${s.to}`}
+                      aria-label={`${s.name}, du ${formatDate(s.from, { day: "numeric", month: "long" })} au ${formatDate(s.to, { day: "numeric", month: "long" })} (${s.nights} nuit${s.nights > 1 ? "s" : ""}) : programmer ces jours`}
+                      className="block rounded-2xl border-[1.5px] border-dashed border-line-strong bg-card px-1.5 py-2 text-center hover:border-sakura">
+                      {stamp}
+                    </Link>
+                  ) : (
+                    <div className="rounded-2xl border-[1.5px] border-dashed border-line-strong bg-card px-1.5 py-2 text-center">{stamp}</div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
+          <p className="mt-1 text-xs text-mute">
+            {fromStays.length > 0 ? "D'après vos hébergements. Touchez une escale pour programmer ses jours." : "Ajoutez vos hébergements pour dater les escales."}
+          </p>
         </section>
       )}
 

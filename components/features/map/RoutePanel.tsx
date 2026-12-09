@@ -5,8 +5,9 @@ import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { formatDayLong } from "@/lib/formatters";
 import { TRANSPORT_META, transportTitle } from "@/lib/tickets";
-import { dayUrl, formatDistance, transitUrl, TRANSIT_THRESHOLD_M, type DayRoute, type Point } from "@/lib/route-plan";
+import { dayUrls, formatDistance, transitUrl, TRANSIT_THRESHOLD_M, type DayRoute, type Point } from "@/lib/route-plan";
 import { directOption, lineKey, nearbyTransit, type TransitLine, type TransitStation } from "@/lib/transit";
+import { GoogleDayLinks } from "./GoogleDayLinks";
 import type { TransitState } from "./useTransit";
 
 const ext = "inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line-strong px-3 text-sm font-semibold hover:bg-elev";
@@ -39,14 +40,14 @@ export function RoutePanel({ routes, transit, totalDays }: { routes: DayRoute[];
         </div>
       )}
       {visible.map((r) => {
-        const url = dayUrl(r.stops);
+        const links = dayUrls(r.stops);
         let n = 0;
         return (
           <section key={r.date} aria-label={`Parcours du jour ${r.index + 1}`} className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-3">
             <header className="flex flex-wrap items-center gap-2">
               <span className="size-3.5 shrink-0 rounded-full" style={{ background: r.color }} aria-hidden="true" />
               <h3 className="flex-1 text-sm font-bold">Jour {r.index + 1}/{totalDays} · {formatDayLong(r.date)}</h3>
-              {url && <a href={url} target="_blank" rel="noopener noreferrer" className={ext}><Icon name="external" size={16} /> Journée dans Google Maps</a>}
+              <GoogleDayLinks links={links} />
             </header>
             <ol className="flex flex-col">
               {r.stops.map((s, i) => {

@@ -29,6 +29,10 @@ try {
   await act("Artcomplex Center", "2027-03-21", 3072, P.artcomplex.id);
   await act("Dîner sans lieu", "2027-03-21", 4096, null);
   await act("Nezu Shrine (retour)", "2027-03-22", 1024, P.nezu.id);
+  // Une journée longue (12 étapes) : Google Maps n'accepte que 9 étapes intermédiaires.
+  const longDay = Array.from({ length: 12 }, (_, i) => ({ id: id(), name: `Étape ${i + 1}`, category: "monument", lat: 35.70 + i * 0.003, lng: 139.75 }));
+  for (const p of longDay) await admin.from("places").insert({ ...p, trip_id: trip.tripId, city: "Tokyo" });
+  for (const [i, p] of longDay.entries()) await act(p.name, "2027-03-25", 1024 * (i + 1), p.id);
   await admin.from("transports").insert({ id: id(), trip_id: trip.tripId, kind: "shinkansen", carrier: "JR", reference: "Nozomi 21", departure_date: "2027-03-20", departure_time: "09:12", departure_name: "Kyoto", arrival_name: "Tokyo" });
 
   const env = await launch();
@@ -44,6 +48,25 @@ try {
     await a.waitForURL(/\/carte\?parcours=2027-03-21/);
     await a.getByRole("tab", { name: "Parcours", selected: true }).waitFor();
     assert.equal(await a.getByLabel("Journée du parcours").inputValue(), "2027-03-21");
+  });
+
+  await step("planning : parcours de la journée dans Google Maps, en plusieurs parties si elle est longue", async () => {
+    await a.goto(`${BASE}/planning`);
+    const one = a.getByRole("link", { name: "Ouvrir le parcours du dimanche 21 mars dans Google Maps" });
+    const href = await one.getAttribute("href");
+    const u = new URL(href);
+    assert.equal(u.searchParams.get("travelmode"), "walking");
+    assert.equal(u.searchParams.get("waypoints").split("|").length, 3, "Nezu, Ameyoko, Artcomplex entre l'hôtel et l'hôtel");
+    const many = a.getByRole("button", { name: "Ouvrir le parcours du jeudi 25 mars dans Google Maps (2 parties)" });
+    await many.click();
+    const parts = a.locator("#jour-2027-03-25").getByRole("link", { name: /^Partie \d\/2/ });
+    assert.deepEqual(await parts.allInnerTexts(), ["Partie 1/2 : Étape 1 → Étape 11", "Partie 2/2 : Étape 11 → Étape 12"]);
+    for (const l of await parts.all()) assert.ok(new URL(await l.getAttribute("href")).searchParams.get("waypoints") === null
+      || new URL(await l.getAttribute("href")).searchParams.get("waypoints").split("|").length <= 9);
+    await assertNoHorizontalScroll(a, "planning, liens Google Maps");
+    await a.goto(`${BASE}/planning`);
+    await a.getByRole("link", { name: /Voir le parcours du dimanche 21 mars/ }).click();
+    await a.waitForURL(/\/carte\?parcours=2027-03-21/);
   });
 
   await step("étapes dans l'ordre du planning, de l'hôtel à l'hôtel, distances à vol d'oiseau", async () => {

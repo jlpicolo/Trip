@@ -1,7 +1,7 @@
 # Japan Trip — Architecture technique
 
 > Statut : **toutes les phases terminées (1 à 6)**. Document vivant, mis à jour à chaque phase.
-> Dernière mise à jour : 21 novembre 2026 (escales, nuits en transport).
+> Dernière mise à jour : 9 décembre 2026 (journée complète dans Google Maps).
 
 ## 0. État du dépôt au démarrage
 
@@ -742,7 +742,25 @@ pas été mesurées séparément.
 - **Nuit en transport** : uniquement si le trajet est saisi avec une date d'arrivée postérieure au départ ; sans
   trajet saisi, la nuit reste signalée « sans hébergement » (rien n'est deviné).
 
-## 22. Décisions prises (détails secondaires)
+## 22. Journée complète dans Google Maps (décembre 2026)
+
+| Élément | Fichiers | Vérification |
+|---|---|---|
+| Parcours d'une journée dans Google Maps, dans l'ordre du planning, découpé en parties consécutives au-delà de 9 étapes intermédiaires (aucune étape perdue) | `dayUrls` (`lib/route-plan.ts`), `GoogleDayLinks.tsx` | tests unitaires + E2E `route` |
+| Bouton dans l'en-tête de chaque journée du planning, pour le parcours affiché (tout le groupe, le mien, un autre voyageur) | `DaySection.tsx`, `app/(app)/planning` | E2E `route`, accessibilité |
+
+### Décisions
+
+- **Bug corrigé** : l'ancien lien gardait les 9 premières étapes intermédiaires et **perdait les suivantes** sans le dire.
+  Les journées longues s'ouvrent désormais en « Partie 1/2 », « Partie 2/2 », la fin de l'une étant le début de l'autre.
+- **Limite de Google** : 9 étapes intermédiaires dans un lien d'itinéraire (application Android, ordinateur ; moins
+  dans un navigateur mobile, où Google ne garde que les premières). Deux étapes au même endroit n'en font qu'une.
+- **Mode à pied** : Google refuse les étapes intermédiaires en transports en commun ; le mode se change dans
+  l'application, et chaque tronçon long garde son lien « Itinéraire en transports » (carte, mode Parcours).
+- Seules les activités rattachées à un lieu placé sur la carte entrent dans le parcours (rien n'est deviné à partir
+  d'un titre).
+
+## 23. Décisions prises (détails secondaires)
 
 - Supabase Realtime non utilisé (consigne : pas de synchro permanente).
 - Dépenses individuelles : visibles par tous, **modifiables uniquement par leur propriétaire** (seule

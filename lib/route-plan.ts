@@ -138,13 +138,37 @@ export function transitUrl(from: Point, to: Point): string {
   return `https://www.google.com/maps/dir/?api=1&origin=${coord(from)}&destination=${coord(to)}&travelmode=transit`;
 }
 
+/** Étapes intermédiaires acceptées par Google Maps dans un lien d'itinéraire (application Android, ordinateur). */
+export const GOOGLE_MAX_WAYPOINTS = 9;
+
+export interface DayLink {
+  url: string;
+  /** Nom de la première et de la dernière étape du segment (« Mei wa inn → Kinkaku-ji »). */
+  first: string;
+  last: string;
+  stops: number;
+}
+
 /**
- * La journée entière dans Google Maps (étapes intermédiaires limitées à 9 par Google). Google ne
- * gère pas les étapes en mode transports : la journée s'ouvre à pied, chaque tronçon long a son lien.
+ * Le parcours d'une journée dans Google Maps, dans l'ordre du planning. Google n'accepte que 9 étapes
+ * intermédiaires : une journée plus longue est découpée en segments consécutifs (la fin de l'un est le début
+ * du suivant), sans jamais perdre d'étape. Deux étapes au même endroit (dépôt des bagages à l'hôtel…) n'en
+ * font qu'une. Google ne gère pas d'étapes en transports en commun : le lien s'ouvre à pied, le mode se
+ * change dans l'application ; chaque tronçon long a aussi son propre lien en transports.
  */
-export function dayUrl(stops: Point[]): string | null {
-  if (stops.length < 2) return null;
-  const mid = stops.slice(1, -1).slice(0, 9);
-  const waypoints = mid.length ? `&waypoints=${mid.map(coord).join("%7C")}` : "";
-  return `https://www.google.com/maps/dir/?api=1&origin=${coord(stops[0])}&destination=${coord(stops[stops.length - 1])}${waypoints}&travelmode=walking`;
+export function dayUrls(stops: (Point & { title?: string })[]): DayLink[] {
+  const pts = stops.filter((p, i) => i === 0 || coord(p) !== coord(stops[i - 1]));
+  if (pts.length < 2) return [];
+  const size = GOOGLE_MAX_WAYPOINTS + 2;
+  const links: DayLink[] = [];
+  for (let start = 0; start < pts.length - 1; start += size - 1) {
+    const chunk = pts.slice(start, start + size);
+    const mid = chunk.slice(1, -1);
+    const waypoints = mid.length ? `&waypoints=${mid.map(coord).join("%7C")}` : "";
+    links.push({
+      url: `https://www.google.com/maps/dir/?api=1&origin=${coord(chunk[0])}&destination=${coord(chunk[chunk.length - 1])}${waypoints}&travelmode=walking`,
+      first: chunk[0].title ?? "Départ", last: chunk[chunk.length - 1].title ?? "Arrivée", stops: chunk.length,
+    });
+  }
+  return links;
 }

@@ -30,6 +30,7 @@ import { EscalePanel } from "@/components/features/planning/EscalePanel";
 import { escaleDates, placesToSchedule } from "@/lib/escale";
 import { stopoversFromStays } from "@/lib/stays";
 import { sameCity } from "@/lib/japan";
+import { buildDayRoutes, dayUrls, type DayLink } from "@/lib/route-plan";
 import { TravelersContext } from "@/components/features/planning/TravelersContext";
 
 type DrawerState = null | { kind: "activity"; activity?: Activity; date?: string | null; prefill?: QuickAddValue } | { kind: "day"; date: string };
@@ -76,6 +77,13 @@ function PlanningPage() {
     return { ...raw, dates: escale?.dates ?? raw.dates, byDate: new Map([...raw.byDate].map(([d, list]) => [d, keep(list)])),
       ideas: keep(raw.ideas), outside: escale ? [] : keep(raw.outside) };
   }, [raw, who, escale]);
+  // Liens Google Maps de chaque journée, pour le parcours affiché (tout le groupe, le mien ou celui d'un autre).
+  const googleLinks = useMemo(() => {
+    if (!data || !raw) return new Map<string, DayLink[]>();
+    const routes = buildDayRoutes({ dates: raw.dates, activities: [...data.byDate.values()].flat(), places: raw.places,
+      stays: raw.stays, transports: [...raw.transportsByDate.values()].flat() });
+    return new Map(routes.map((r) => [r.date, dayUrls(r.stops)]));
+  }, [data, raw]);
   const toast = useToast();
   const engine = getEngine();
   const db = getLocalDb();
@@ -156,6 +164,7 @@ function PlanningPage() {
       onOpen={open} onToggleDone={toggleDone} onReorder={reorder}
       onAdd={(prefill) => setDrawer({ kind: "activity", date, prefill: prefill ?? undefined })} onEditDay={() => setDrawer({ kind: "day", date })}
       onQuickAdd={async (q) => { await quickAddActivity(engine, db, trip.id, date, q); }}
+      googleLinks={googleLinks.get(date) ?? []}
       join={other ? (() => {
         const changes = toJoin.filter((c) => c.activity.date === date);
         return changes.length ? { label: `Rejoindre la journée de ${other.display_name} (${changes.length})`,

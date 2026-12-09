@@ -15,6 +15,8 @@ import type { Transport } from "@/lib/types/tickets";
 import { stayEventsFor } from "@/lib/stays";
 import type { Accommodation } from "@/lib/types/stays";
 import type { Activity, Place, TripDay } from "@/lib/types/planning";
+import { GoogleDayButton } from "@/components/features/map/GoogleDayLinks";
+import type { DayLink } from "@/lib/route-plan";
 import { ActivityCard } from "./ActivityCard";
 
 export function useDragSensors() {
@@ -68,7 +70,7 @@ export function ActivityList({ items, places, onOpen, onToggleDone, onReorder, l
  * Une étape du parcours : pastille sur le tracé, en-tête de journée, puis activités.
  * Une journée vide tient sur une ligne.
  */
-export function DaySection({ date, dayNumber, isToday, day, items, transports = [], stays = [], places, onOpen, onToggleDone, onReorder, onAdd, onQuickAdd, onEditDay, join }: {
+export function DaySection({ date, dayNumber, isToday, day, items, transports = [], stays = [], places, onOpen, onToggleDone, onReorder, onAdd, onQuickAdd, onEditDay, join, googleLinks = [] }: {
   date: string;
   dayNumber: number;
   isToday: boolean;
@@ -85,6 +87,8 @@ export function DaySection({ date, dayNumber, isToday, day, items, transports = 
   onQuickAdd: (q: QuickAddValue) => Promise<void>;
   /** Parcours d'un autre voyageur affiché : rejoindre ses activités de ce jour. */
   join?: { label: string; onJoin: () => void };
+  /** Parcours complet de la journée dans Google Maps (un ou plusieurs segments). */
+  googleLinks?: DayLink[];
   onEditDay: () => void;
 }) {
   const title = formatDayLong(date);
@@ -117,6 +121,7 @@ export function DaySection({ date, dayNumber, isToday, day, items, transports = 
             <Link href={`/carte?parcours=${date}`} aria-label={`Voir le parcours du ${title.toLowerCase()} sur la carte`}
               className="grid size-10 place-items-center rounded-full text-dim hover:bg-elev"><Icon name="route" size={18} /></Link>
           )}
+          <GoogleDayButton links={googleLinks} dayTitle={title.toLowerCase()} />
           <button onClick={onEditDay} aria-label={`Note et ville du ${title}`}
             className="grid size-10 place-items-center rounded-full text-dim hover:bg-elev"><Icon name="edit" size={18} /></button>
         </div>

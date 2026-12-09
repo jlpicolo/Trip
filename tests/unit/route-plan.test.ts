@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDayRoutes, dayColor, dayUrl, distanceMeters, formatDistance, transitUrl, TRANSIT_THRESHOLD_M } from "@/lib/route-plan";
+import { buildDayRoutes, dayColor, dayUrls, distanceMeters, formatDistance, transitUrl, TRANSIT_THRESHOLD_M } from "@/lib/route-plan";
 import type { Activity, Place } from "@/lib/types/planning";
 import type { Accommodation } from "@/lib/types/stays";
 import type { Transport } from "@/lib/types/tickets";
@@ -71,10 +71,30 @@ describe("distances, liens et gares", () => {
   it("liens Google Maps : transports pour un tronçon, journée à pied avec étapes (9 max)", () => {
     expect(transitUrl({ lat: 35.0065, lng: 135.7686 }, { lat: 34.9671, lng: 135.7727 }))
       .toBe("https://www.google.com/maps/dir/?api=1&origin=35.006500,135.768600&destination=34.967100,135.772700&travelmode=transit");
-    expect(dayUrl([{ lat: 1, lng: 2 }])).toBeNull();
-    const many = Array.from({ length: 13 }, (_, i) => ({ lat: 35 + i / 100, lng: 135 }));
-    const url = dayUrl(many)!;
-    expect(url.match(/%7C/g)).toHaveLength(8);
-    expect(url).toContain("travelmode=walking");
+    expect(dayUrls([{ lat: 1, lng: 2 }])).toEqual([]);
+    const pt = (i: number) => ({ lat: 35 + i / 100, lng: 135, title: `Étape ${i}` });
+    const [one] = dayUrls([pt(0), pt(1), pt(2)]);
+    expect(one.url).toBe("https://www.google.com/maps/dir/?api=1&origin=35.000000,135.000000&destination=35.020000,135.000000&waypoints=35.010000,135.000000&travelmode=walking");
+    expect([one.first, one.last, one.stops]).toEqual(["Étape 0", "Étape 2", 3]);
+  });
+  it("journée longue : segments consécutifs de 9 étapes intermédiaires au plus, aucune étape perdue", () => {
+    const pt = (i: number) => ({ lat: 35 + i / 100, lng: 135, title: `Étape ${i}` });
+    const links = dayUrls(Array.from({ length: 14 }, (_, i) => pt(i)));
+    expect(links.map((l) => [l.first, l.last, l.stops])).toEqual([["Étape 0", "Étape 10", 11], ["Étape 10", "Étape 13", 4]]);
+    for (const l of links) expect((l.url.match(/%7C/g) ?? []).length + 1).toBeLessThanOrEqual(9);
+    // Toutes les étapes sont présentes, dans l'ordre.
+    const all = links.flatMap((l) => {
+      const u = new URL(l.url);
+      return [u.searchParams.get("origin"), ...(u.searchParams.get("waypoints")?.split("|") ?? []), u.searchParams.get("destination")];
+    });
+    expect([...new Set(all)]).toEqual(Array.from({ length: 14 }, (_, i) => `${(35 + i / 100).toFixed(6)},135.000000`));
+    // Exactement 11 points : un seul segment.
+    expect(dayUrls(Array.from({ length: 11 }, (_, i) => pt(i)))).toHaveLength(1);
+  });
+  it("deux étapes au même endroit (dépôt des bagages à l'hôtel) n'en font qu'une", () => {
+    const h = { lat: 35, lng: 135, title: "Hôtel" };
+    const [l] = dayUrls([h, { ...h, title: "Dépôt des bagages" }, { lat: 35.01, lng: 135, title: "Temple" }]);
+    expect(l.stops).toBe(2);
+    expect(l.url).not.toContain("waypoints");
   });
 });

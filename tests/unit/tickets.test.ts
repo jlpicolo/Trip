@@ -3,7 +3,7 @@ import { LocalDb } from "@/lib/db/schema";
 import { SyncEngine } from "@/lib/sync/engine";
 import { FileMissingError, FileSync, sha256Hex, type FileRemote } from "@/lib/sync/files";
 import { NetworkError } from "@/lib/sync/remote";
-import { addFileDocument, deleteDocument, deleteTransport, documentsOfTrip, saveDocument, saveTransport, transportsOfTrip } from "@/lib/db/tickets";
+import { addFileDocument, deleteDocument, deleteTransport, documentsOfTrip, mySecret, saveDocument, saveMySecret, saveTransport, transportsOfTrip } from "@/lib/db/tickets";
 import { codeFormatFromScan, concerns, detectMime, nextTransport, safeFileName, sortTransports, storagePathFor, transportTitle } from "@/lib/tickets";
 import { codeValueError, documentSchema, validEan13, type DocumentForm } from "@/lib/validation/document";
 import { transportSchema, type TransportForm } from "@/lib/validation/transport";
@@ -39,10 +39,10 @@ class FakeStorage {
 
 const transportForm = (o: Partial<TransportForm> = {}): TransportForm => ({
   kind: "shinkansen", carrier: "JR", reference: "Nozomi 21", booking_ref: "", departure_date: "2027-03-20", departure_time: "09:12",
-  departure_name: "Kyoto", arrival_date: "", arrival_time: "11:24", arrival_name: "Tokyo", seat_info: "", booking_url: "", notes: "", traveler_ids: [], ...o,
+  departure_name: "Kyoto", arrival_date: "", arrival_time: "11:24", arrival_name: "Tokyo", seat_info: "", booking_url: "", login: "", notes: "", traveler_ids: [], ...o,
 });
 const docForm = (o: Partial<DocumentForm> = {}): DocumentForm => ({
-  title: "Billet", category: "train", kind: "code", url: "", code_value: "ABC123", code_format: "qrcode", for_travelers: false,
+  title: "Billet", category: "train", kind: "code", url: "", login: "", code_value: "ABC123", code_format: "qrcode", for_travelers: false,
   traveler_ids: [], date: "", transport_id: "", accommodation_id: "", notes: "", ...o,
 });
 const pdf = (text = "%PDF-1.4 billet") => new File([text], "Billet Nozomi été.pdf", { type: "application/pdf" });
@@ -88,6 +88,15 @@ describe("helpers billets", () => {
 });
 
 describe("validation", () => {
+  it("document : lien facultatif sur un fichier ou un code, mais valide ; obligatoire pour « site et compte »", () => {
+    expect(documentSchema.parse(docForm({ url: "", login: "" }))).toMatchObject({ url: null, login: null });
+    expect(documentSchema.safeParse(docForm({ url: "vjw.digital.go.jp" })).success).toBe(false);
+    expect(documentSchema.safeParse(docForm({ kind: "link", url: "" })).success).toBe(false);
+    expect(documentSchema.parse(docForm({ kind: "link", url: "https://www.vjw.digital.go.jp/", login: "a@b.c" }))).toMatchObject({ kind: "link", login: "a@b.c" });
+    expect(documentSchema.safeParse(docForm({ login: "x".repeat(201) })).success).toBe(false);
+    expect(documentSchema.parse(docForm({ category: "entry" })).category).toBe("entry");
+  });
+
   const bounds = { start: "2027-03-09", end: "2027-03-30" };
   it("trajet : dates bornées au voyage (± 1 jour) et arrivée cohérente", () => {
     expect(transportSchema(bounds).safeParse(transportForm()).success).toBe(true);
@@ -141,6 +150,30 @@ describe("billets : données locales, fichiers et synchro", () => {
   });
   afterEach(async () => {
     await Promise.all(dbs.splice(0).map((d) => d.delete()));
+  });
+
+  it("accès en ligne : lien et identifiant sur un QR, mot de passe personnel créé, modifié, retiré", async () => {
+    const a = device("alice");
+    const docId = await saveDocument(a.engine, TRIP, documentSchema.parse(docForm({ category: "entry", url: " https://www.vjw.digital.go.jp/ ", login: " alice@example.com " })));
+    const [doc] = await docs(a.db);
+    expect([doc.kind, doc.url, doc.login]).toEqual(["code", "https://www.vjw.digital.go.jp/", "alice@example.com"]);
+    const trId = await saveTransport(a.engine, TRIP, transportSchema({ start: "2027-03-09", end: "2027-03-30" }).parse(transportForm({ booking_url: "https://www.jal.co.jp/", login: "JL123" })));
+
+    await saveMySecret(a.engine, a.db, TRIP, "alice", { document_id: docId }, undefined); // champ non touché
+    expect(await mySecret(a.db, TRIP, "alice", { document_id: docId })).toBeUndefined();
+    await saveMySecret(a.engine, a.db, TRIP, "alice", { document_id: docId }, "vjw-pass");
+    await saveMySecret(a.engine, a.db, TRIP, "alice", { transport_id: trId }, "jal-pass");
+    expect((await mySecret(a.db, TRIP, "alice", { document_id: docId }))?.password).toBe("vjw-pass");
+    expect((await mySecret(a.db, TRIP, "alice", { transport_id: trId }))?.password).toBe("jal-pass");
+    // Celui d'un autre voyageur n'est jamais renvoyé (et la base ne le synchronise pas : tests SQL).
+    expect(await mySecret(a.db, TRIP, "bruno", { document_id: docId })).toBeUndefined();
+
+    await saveMySecret(a.engine, a.db, TRIP, "alice", { document_id: docId }, "nouveau");
+    expect((await mySecret(a.db, TRIP, "alice", { document_id: docId }))?.password).toBe("nouveau");
+    await a.engine.sync(TRIP);
+    expect(a.engine.getStatus()).toMatchObject({ pending: 0 });
+    await saveMySecret(a.engine, a.db, TRIP, "alice", { document_id: docId }, "");
+    expect(await mySecret(a.db, TRIP, "alice", { document_id: docId })).toBeUndefined();
   });
 
   it("un fichier ajouté hors ligne est consultable tout de suite, puis envoyé AVANT sa fiche", async () => {

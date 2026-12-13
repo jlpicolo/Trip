@@ -6,7 +6,7 @@ const strip = (row: Record<string, unknown>) => Object.fromEntries(Object.entrie
 
 /**
  * Sauvegarde complète du voyage telle que présente sur l'appareil (données synchronisées et
- * modifications en attente). Les dépenses personnelles des autres voyageurs sont exclues ; les
+ * modifications en attente). Les dépenses personnelles des autres voyageurs et les mots de passe sont exclus ; les
  * fichiers (PDF, images) ne sont pas inclus, seulement leurs fiches.
  */
 export async function exportTrip(db: LocalDb, tripId: string, userId: string, profiles: { id: string; display_name: string }[]) {
@@ -14,7 +14,8 @@ export async function exportTrip(db: LocalDb, tripId: string, userId: string, pr
   if (!trip) throw new Error("Voyage introuvable sur cet appareil.");
   const tables: Partial<Record<SyncTable, Record<string, unknown>[]>> = {};
   for (const t of SYNC_TABLES) {
-    if (t === "trips") continue;
+    // Les mots de passe ne quittent jamais l'app, même pour leur propriétaire.
+    if (t === "trips" || t === "personal_secrets") continue;
     let rows = (await db.data(t).where("trip_id").equals(tripId).toArray()).filter((r) => !r.deleted_at);
     if (t === "personal_expenses") rows = rows.filter((r) => r.owner_id === userId);
     tables[t] = rows.map(strip);

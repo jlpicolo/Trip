@@ -67,6 +67,8 @@ Stack : Next.js **16.4** (App Router, Turbopack) · React **19.3** · TypeScript
 - Formulaires : état via `useDraft(draftKey, initial)` (brouillon repris à la réouverture, `draft.done()` après
   enregistrement) + `<DraftNotice>` ; champs secondaires dans `<MoreDetails>` (formulaire tenant sur un écran).
 - Participants d'une activité (`traveler_ids`, vide = tout le groupe) : toujours via `lib/participants.ts`.
+- Mots de passe des accès en ligne : uniquement dans `personal_secrets` (lecture par le propriétaire seul, RLS), via
+  `mySecret` / `saveMySecret` ; jamais dans un brouillon, un export, l'historique ou une table lue par le groupe.
 - Escales et nuits : déduites des hébergements (`stopoversFromStays`), jamais de `trip.destinations` quand des
   hébergements existent ; une nuit en transport (`transitNights`) n'est pas « sans hébergement ».
 - `AGENTS.md` et `docs/ARCHITECTURE.md` sont mis à jour en même temps que le code, phase par phase.

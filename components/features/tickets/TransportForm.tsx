@@ -13,6 +13,8 @@ import type { Traveler } from "@/hooks/useTrip";
 import { useDraft } from "@/hooks/useDraft";
 import { DraftNotice } from "@/components/ui/DraftNotice";
 import { MoreDetails } from "@/components/ui/MoreDetails";
+import { SiteAccessFields } from "./SiteAccess";
+import type { SecretTarget } from "@/lib/types/tickets";
 import type { Trip } from "@/lib/types/trip";
 
 export function initialTransportForm(t?: Transport, defaultDate = ""): FormValues {
@@ -29,6 +31,7 @@ export function initialTransportForm(t?: Transport, defaultDate = ""): FormValue
     arrival_name: t?.arrival_name ?? "",
     seat_info: t?.seat_info ?? "",
     booking_url: t?.booking_url ?? "",
+    login: t?.login ?? "",
     notes: t?.notes ?? "",
     traveler_ids: t?.traveler_ids ?? [],
   };
@@ -40,11 +43,12 @@ const shift = (iso: string, d: number) => {
   return x.toISOString().slice(0, 10);
 };
 
-export function TransportForm({ draftKey, trip, travelers, initial, isNew, onSubmit }: {
+export function TransportForm({ draftKey, trip, travelers, initial, isNew, target, onSubmit }: {
   draftKey?: string;
-  trip: Trip; travelers: Traveler[]; initial: FormValues; isNew: boolean; onSubmit: (patch: TransportPatch) => Promise<void>;
+  trip: Trip; travelers: Traveler[]; initial: FormValues; isNew: boolean; target?: SecretTarget; onSubmit: (patch: TransportPatch, password: string | undefined) => Promise<void>;
 }) {
   const [v, setV, draft] = useDraft(draftKey, initial);
+  const [password, setPassword] = useState<string | undefined>(undefined);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -64,7 +68,7 @@ export function TransportForm({ draftKey, trip, travelers, initial, isNew, onSub
     setFormError(null);
     setSaving(true);
     try {
-      await onSubmit(parsed.data);
+      await onSubmit(parsed.data, password);
       draft.done();
     } catch (err) {
       setFormError((err as Error).message);
@@ -90,8 +94,8 @@ export function TransportForm({ draftKey, trip, travelers, initial, isNew, onSub
         <Field label="Heure d'arrivée" type="time" value={v.arrival_time} onChange={set("arrival_time")} error={errors.arrival_time} />
       </div>
       <MoreDetails values={v} errors={errors}
-        summary="compagnie, n° de train, arrivée un autre jour, places, réservation, voyageurs"
-        fields={["carrier", "reference", "arrival_date", "seat_info", "booking_ref", "booking_url", "traveler_ids", "notes"]}>
+        summary="compagnie, n° de train, arrivée un autre jour, places, réservation et accès au site, voyageurs"
+        fields={["carrier", "reference", "arrival_date", "seat_info", "booking_ref", "booking_url", "login", "traveler_ids", "notes"]}>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Compagnie" value={v.carrier} onChange={set("carrier")} error={errors.carrier} maxLength={120} placeholder="JR West" />
           <Field label="N° de vol / train" value={v.reference} onChange={set("reference")} error={errors.reference} maxLength={60} placeholder="Nozomi 21" />
@@ -102,7 +106,9 @@ export function TransportForm({ draftKey, trip, travelers, initial, isNew, onSub
         </SelectField>
         <Field label="Places (voiture, siège…)" value={v.seat_info} onChange={set("seat_info")} error={errors.seat_info} maxLength={400} placeholder="Voiture 7, sièges 12A à 12D" />
         <Field label="Référence de réservation" value={v.booking_ref} onChange={set("booking_ref")} error={errors.booking_ref} maxLength={120} autoComplete="off" />
-        <Field label="Lien de la réservation" type="url" inputMode="url" value={v.booking_url} onChange={set("booking_url")} error={errors.booking_url} />
+        <SiteAccessFields url={v.booking_url} login={v.login} onUrl={(x) => setV((y) => ({ ...y, booking_url: x }))}
+          onLogin={(x) => setV((y) => ({ ...y, login: x }))} onPassword={setPassword} errors={errors} target={target}
+          urlLabel="Lien de la réservation (site de la compagnie)" />
         <TravelerPicker legend="Voyageurs concernés" travelers={travelers} value={v.traveler_ids}
           onChange={(ids) => setV((x) => ({ ...x, traveler_ids: ids }))} hint="Aucun coché : tout le groupe." />
         <TextAreaField label="Notes" value={v.notes} onChange={set("notes")} maxLength={10000} />

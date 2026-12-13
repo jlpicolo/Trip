@@ -12,6 +12,7 @@ const ENTITY: Record<string, string> = {
   expenses: "une dépense commune",
   settlements: "un remboursement",
   personal_expenses: "une dépense personnelle",
+  personal_secrets: "un accès",
 };
 
 const PLACE_CATEGORY: Record<string, string> = {
@@ -49,6 +50,7 @@ const PLURAL: Record<string, [string, string]> = {
   expenses: ["une dépense commune", "dépenses communes"],
   settlements: ["un remboursement", "remboursements"],
   personal_expenses: ["une dépense personnelle", "dépenses personnelles"],
+  personal_secrets: ["un accès", "accès"],
 };
 
 export interface ActivityGroup {

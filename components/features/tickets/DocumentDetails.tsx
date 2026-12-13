@@ -12,6 +12,7 @@ import { getLocalDb } from "@/lib/db/schema";
 import { CODE_FORMAT_LABEL, DOCUMENT_CATEGORY_LABEL, formatBytes, transportTitle } from "@/lib/tickets";
 import { formatDayLong } from "@/lib/formatters";
 import type { Transport, TripDocument } from "@/lib/types/tickets";
+import { SiteAccessView } from "./SiteAccess";
 import type { Traveler } from "@/hooks/useTrip";
 
 export function DocumentDetails({ doc, state, transport, stay, travelers, pendingError, onEdit, onDelete, onFullscreen, onDownload, onForget, onOpenTransport }: {
@@ -57,11 +58,7 @@ export function DocumentDetails({ doc, state, transport, stay, travelers, pendin
         </div>
       )}
 
-      {doc.kind === "link" && doc.url && (
-        <a href={doc.url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-2 break-all rounded-xl border border-line-strong px-3 py-2 text-sm text-sakura hover:bg-elev">
-          <Icon name="external" size={18} className="shrink-0" /> {doc.url}
-        </a>
-      )}
+      <SiteAccessView url={doc.url} login={doc.login} target={{ document_id: doc.id }} />
 
       {doc.kind === "file" && (
         local ? (

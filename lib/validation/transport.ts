@@ -15,6 +15,7 @@ export interface TransportForm {
   arrival_name: string;
   seat_info: string;
   booking_url: string;
+  login: string;
   notes: string;
   traveler_ids: string[];
 }
@@ -32,6 +33,7 @@ export type TransportPatch = {
   arrival_name: string | null;
   seat_info: string | null;
   booking_url: string | null;
+  login: string | null;
   notes: string | null;
   traveler_ids: string[];
 };
@@ -58,6 +60,7 @@ export function transportSchema(bounds: { start: string; end: string }) {
       arrival_time: time,
       arrival_name: z.string().max(160, "160 caractères maximum"),
       seat_info: z.string().max(400, "400 caractères maximum"),
+      login: z.string().trim().max(200, "200 caractères maximum").default(""),
       booking_url: z.string().trim().refine((u) => u === "" || /^https?:\/\/\S+$/i.test(u), "Lien invalide (doit commencer par http:// ou https://)"),
       notes: z.string().max(10000),
       traveler_ids: z.array(z.string().uuid()),
@@ -82,6 +85,7 @@ export function transportSchema(bounds: { start: string; end: string }) {
       arrival_name: opt(v.arrival_name),
       seat_info: opt(v.seat_info),
       booking_url: opt(v.booking_url),
+      login: opt(v.login),
       notes: opt(v.notes),
       traveler_ids: [...new Set(v.traveler_ids)].sort(),
     }));

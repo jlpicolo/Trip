@@ -7,6 +7,7 @@ export interface DocumentForm {
   category: string;
   kind: string;
   url: string;
+  login: string;
   code_value: string;
   code_format: string;
   for_travelers: boolean;
@@ -22,6 +23,7 @@ export type DocumentPatch = {
   category: (typeof DOCUMENT_CATEGORIES)[number];
   kind: (typeof DOCUMENT_KINDS)[number];
   url: string | null;
+  login: string | null;
   code_value: string | null;
   code_format: CodeFormat | null;
   scope: "group" | "travelers";
@@ -56,6 +58,7 @@ export const documentSchema = z
     category: z.enum(DOCUMENT_CATEGORIES, { message: "Catégorie inconnue" }),
     kind: z.enum(DOCUMENT_KINDS, { message: "Type inconnu" }),
     url: z.string().trim(),
+    login: z.string().trim().max(200, "200 caractères maximum").default(""),
     code_value: z.string().max(4000, "4000 caractères maximum"),
     code_format: z.string(),
     for_travelers: z.boolean(),
@@ -66,7 +69,8 @@ export const documentSchema = z
     notes: z.string().max(10000),
   })
   .superRefine((v, ctx) => {
-    if (v.kind === "link" && !/^https?:\/\/\S+$/i.test(v.url))
+    // Lien obligatoire pour un accès en ligne seul ; facultatif (mais valide) sur un fichier ou un code.
+    if ((v.kind === "link" || v.url !== "") && !/^https?:\/\/\S+$/i.test(v.url))
       ctx.addIssue({ code: "custom", path: ["url"], message: "Lien invalide (doit commencer par http:// ou https://)" });
     if (v.kind === "code") {
       const value = v.code_value.trim();
@@ -85,7 +89,8 @@ export const documentSchema = z
     title: v.title,
     category: v.category,
     kind: v.kind,
-    url: v.kind === "link" ? v.url.trim() : null,
+    url: opt(v.url),
+    login: opt(v.login),
     code_value: v.kind === "code" ? v.code_value.trim() : null,
     code_format: v.kind === "code" ? (v.code_format as CodeFormat) : null,
     scope: v.for_travelers ? "travelers" : "group",

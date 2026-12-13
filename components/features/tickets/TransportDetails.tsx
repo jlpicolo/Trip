@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Icon } from "@/components/ui/Icon";
 import { DocumentRow, fileState } from "./DocumentRow";
 import { TRANSPORT_META } from "@/lib/tickets";
 import { formatDayLong } from "@/lib/formatters";
 import type { Transport, TripDocument } from "@/lib/types/tickets";
+import { SiteAccessView } from "./SiteAccess";
 import type { Traveler } from "@/hooks/useTrip";
 
 export function TransportDetails({ transport: t, docs, local, pending, travelers, onEdit, onDelete, onAddDocument, onOpenDocument, onCode }: {
@@ -39,11 +39,7 @@ export function TransportDetails({ transport: t, docs, local, pending, travelers
         {row("Voyageurs", who.length ? who.join(", ") : "Tout le groupe")}
       </dl>
       <p className="text-xs text-mute">Heures saisies telles qu&apos;indiquées sur le billet (heure locale).</p>
-      {t.booking_url && (
-        <a href={t.booking_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 text-sm text-sakura">
-          <Icon name="external" size={18} /> Voir la réservation
-        </a>
-      )}
+      <SiteAccessView url={t.booking_url} login={t.login} target={{ transport_id: t.id }} siteLabel="Voir la réservation" />
       {t.notes && <p className="whitespace-pre-wrap text-sm">{t.notes}</p>}
 
       <section aria-labelledby="billets-trajet" className="flex flex-col gap-2">

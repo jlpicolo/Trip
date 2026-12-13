@@ -18,10 +18,12 @@ export interface Transport extends SyncedRow {
   seat_info: string | null;
   notes: string | null;
   booking_url: string | null;
+  /** Identifiant du site de réservation (le mot de passe est personnel : table personal_secrets). */
+  login?: string | null;
   traveler_ids: string[];
 }
 
-export const DOCUMENT_CATEGORIES = ["flight", "train", "hotel", "id", "insurance", "confirmation", "photo", "other"] as const;
+export const DOCUMENT_CATEGORIES = ["flight", "train", "hotel", "id", "insurance", "confirmation", "photo", "entry", "other"] as const;
 export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
 export const DOCUMENT_KINDS = ["file", "link", "code"] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
@@ -41,6 +43,8 @@ export interface TripDocument extends SyncedRow {
   size_bytes: number | null;
   sha256: string | null;
   url: string | null;
+  /** Identifiant du site (le mot de passe est personnel : table personal_secrets). */
+  login?: string | null;
   code_value: string | null;
   code_format: CodeFormat | null;
   scope: "group" | "travelers";
@@ -72,3 +76,17 @@ export interface PendingUpload {
   attempts: number;
   last_error: string | null;
 }
+
+/**
+ * Mot de passe d'un accès en ligne (billet ou document). Personnel : la base ne le rend lisible qu'à son
+ * propriétaire, il n'est donc jamais synchronisé sur le téléphone d'un autre voyageur, ni exporté.
+ */
+export interface PersonalSecret extends SyncedRow {
+  trip_id: string;
+  owner_id: string;
+  document_id: string | null;
+  transport_id: string | null;
+  password: string;
+}
+
+export type SecretTarget = { document_id: string } | { transport_id: string };

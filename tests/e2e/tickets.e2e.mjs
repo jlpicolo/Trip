@@ -61,7 +61,7 @@ try {
     await d.getByLabel("Heure d'arrivée").fill("11:24");
     // Formulaire court : compagnie, places et voyageurs sont dans « Plus de détails ».
     await d.getByRole("button", { name: /Plus de détails/ }).click();
-    await d.getByLabel("Compagnie").fill("JR");
+    await d.getByLabel("Compagnie", { exact: true }).fill("JR");
     await d.getByLabel("N° de vol / train").fill("Nozomi 21");
     await d.getByLabel("Places (voiture, siège…)").fill("Voiture 7, sièges 12A–12B");
     await d.getByText(bruno.name, { exact: true }).click();

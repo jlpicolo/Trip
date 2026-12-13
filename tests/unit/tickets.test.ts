@@ -3,7 +3,7 @@ import { LocalDb } from "@/lib/db/schema";
 import { SyncEngine } from "@/lib/sync/engine";
 import { FileMissingError, FileSync, sha256Hex, type FileRemote } from "@/lib/sync/files";
 import { NetworkError } from "@/lib/sync/remote";
-import { addFileDocument, deleteDocument, deleteTransport, documentsOfTrip, mySecret, saveDocument, saveMySecret, saveTransport, transportsOfTrip } from "@/lib/db/tickets";
+import { addFileDocument, deleteDocument, deleteTransport, documentsOfTrip, mySecret, saveDocument, saveMySecret, saveTransport, syncCodeImage, transportsOfTrip } from "@/lib/db/tickets";
 import { codeFormatFromScan, concerns, detectMime, nextTransport, safeFileName, sortTransports, storagePathFor, transportTitle } from "@/lib/tickets";
 import { codeValueError, documentSchema, validEan13, type DocumentForm } from "@/lib/validation/document";
 import { transportSchema, type TransportForm } from "@/lib/validation/transport";
@@ -150,6 +150,39 @@ describe("billets : données locales, fichiers et synchro", () => {
   });
   afterEach(async () => {
     await Promise.all(dbs.splice(0).map((d) => d.delete()));
+  });
+
+  it("QR importé : image d'origine gardée, envoyée, téléchargée par le voyageur concerné ; retirée si le contenu change", async () => {
+    const a = device("alice");
+    const b = device("bruno");
+    const png = new Blob(["\x89PNG image d'origine"], { type: "image/png" });
+    const patch = documentSchema.parse(docForm({ category: "entry", code_value: "CkUKBDA0LjAS" }));
+    const id = await saveDocument(a.engine, TRIP, patch);
+    await syncCodeImage(a.engine, a.db, TRIP, id, patch, undefined, png);
+    expect(await (await a.db.files.get(id))!.blob.text()).toBe("\x89PNG image d'origine");
+    await a.engine.sync(TRIP);
+    expect(a.engine.getStatus()).toMatchObject({ pending: 0, pendingFiles: 0 });
+    const [doc] = await docs(a.db);
+    expect(doc).toMatchObject({ kind: "code", mime_type: "image/png", sha256: await sha256Hex(png) });
+    expect(storage.objects.has(doc.storage_path!)).toBe(true);
+
+    // Bruno (tout le groupe) reçoit l'image d'origine pour l'afficher hors ligne.
+    await b.engine.sync(TRIP);
+    expect(await b.files.autoDownload(TRIP, "bruno")).toBe(1);
+    expect(await (await b.db.files.get(id))!.blob.text()).toBe("\x89PNG image d'origine");
+
+    // Titre modifié, même contenu : l'image reste.
+    const renamed = documentSchema.parse(docForm({ category: "entry", code_value: "CkUKBDA0LjAS", title: "VJW Jean-Loup" }));
+    await saveDocument(a.engine, TRIP, renamed, doc);
+    await syncCodeImage(a.engine, a.db, TRIP, id, renamed, doc, null);
+    expect(await a.db.files.get(id)).toBeDefined();
+
+    // Contenu retouché à la main, sans nouvelle capture : l'image ne correspond plus, elle est retirée.
+    const edited = documentSchema.parse(docForm({ category: "entry", code_value: "AUTRE" }));
+    await saveDocument(a.engine, TRIP, edited, doc);
+    await syncCodeImage(a.engine, a.db, TRIP, id, edited, doc, null);
+    expect(await a.db.files.get(id)).toBeUndefined();
+    expect((await docs(a.db))[0]).toMatchObject({ code_value: "AUTRE", storage_path: null, mime_type: null });
   });
 
   it("accès en ligne : lien et identifiant sur un QR, mot de passe personnel créé, modifié, retiré", async () => {

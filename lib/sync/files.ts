@@ -88,7 +88,7 @@ export class FileSync {
 
   /** Télécharge le fichier d'un document sur l'appareil (contrôle d'intégrité compris). */
   async download(doc: TripDocument): Promise<void> {
-    if (doc.kind !== "file" || !doc.storage_path) throw new Error("Ce document n'a pas de fichier.");
+    if (!doc.storage_path) throw new Error("Ce document n'a pas de fichier.");
     const blob = await this.remote.download(doc.storage_path);
     const hash = await sha256Hex(blob);
     if (doc.sha256 && hash !== doc.sha256) throw new Error("Fichier reçu altéré (empreinte différente) : réessayez.");
@@ -108,7 +108,9 @@ export class FileSync {
    */
   async autoDownload(tripId: string, userId: string): Promise<number> {
     const docs = ((await this.db.data("documents").where("trip_id").equals(tripId).toArray()) as TripDocument[])
-      .filter((d) => !d.deleted_at && d.kind === "file" && AUTO_DOWNLOAD.has(d.category) && concerns(d, userId));
+      // Image d'origine d'un code : toujours téléchargée pour les voyageurs concernés (c'est elle qu'on présente).
+      .filter((d) => !d.deleted_at && !!d.storage_path && concerns(d, userId)
+        && ((d.kind === "file" && AUTO_DOWNLOAD.has(d.category)) || d.kind === "code"));
     const present = new Set(await this.db.files.where("document_id").anyOf(docs.map((d) => d.id)).primaryKeys());
     let done = 0;
     for (const d of docs) {

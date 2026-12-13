@@ -19,7 +19,7 @@ import { DocumentForm, initialDocumentForm } from "./DocumentForm";
 import { FullscreenCode } from "./FullscreenCode";
 import { getEngine, getFileSync } from "@/lib/sync/client";
 import { getLocalDb } from "@/lib/db/schema";
-import { addFileDocument, deleteDocument, deleteTransport, saveDocument, saveTransport, saveMySecret } from "@/lib/db/tickets";
+import { addFileDocument, deleteDocument, deleteTransport, saveDocument, saveTransport, saveMySecret, syncCodeImage } from "@/lib/db/tickets";
 import { DOCUMENT_CATEGORY_LABEL, concerns, nextTransport, transportTitle } from "@/lib/tickets";
 import { todayIn } from "@/lib/formatters";
 import { nowHm } from "@/lib/dashboard";
@@ -214,6 +214,7 @@ function Tickets() {
                 : patch.kind === "file" && file
                   ? await addFileDocument(engine, db, trip.id, patch, file)
                   : await saveDocument(engine, trip.id, patch);
+              await syncCodeImage(engine, db, trip.id, id, patch, currentDoc, patch.kind === "code" ? file : null);
               await saveMySecret(engine, db, trip.id, userId, { document_id: id }, password);
               saved(currentDoc ? "Document enregistré." : "Document ajouté.");
               setDrawer({ kind: "doc", id });
@@ -222,7 +223,7 @@ function Tickets() {
       </Drawer>
 
       {code?.code_value && code.code_format && (
-        <FullscreenCode title={code.title} format={code.code_format} value={code.code_value}
+        <FullscreenCode title={code.title} format={code.code_format} value={code.code_value} documentId={code.id}
           subtitle={code.transport_id && byId.get(code.transport_id) ? transportTitle(byId.get(code.transport_id)!) : null}
           onClose={closeCode} />
       )}

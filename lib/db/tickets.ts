@@ -119,3 +119,38 @@ export async function saveMySecret(engine: SyncEngine, db: LocalDb, tripId: stri
   }
   await engine.insert("personal_secrets", { trip_id: tripId, owner_id: userId, password, document_id: null, transport_id: null, ...target });
 }
+
+/**
+ * Image d'origine d'un code (découpée dans la capture importée) : affichée à la place du code redessiné,
+ * pour présenter exactement ce qu'a produit l'émetteur. Même circuit que les fichiers : sur l'appareil tout
+ * de suite, envoyée au stockage privé à la synchro. `null` retire l'image (contenu du code modifié à la main).
+ */
+export async function setCodeImage(engine: SyncEngine, db: LocalDb, tripId: string, documentId: string, image: Blob | null) {
+  if (!image) {
+    await db.transaction("rw", [db.files, db.uploads], async () => {
+      await db.files.delete(documentId);
+      await db.uploads.delete(documentId);
+    });
+    await engine.update("documents", documentId, { storage_path: null, mime_type: null, size_bytes: null, sha256: null });
+    return;
+  }
+  const blob = image.type === "image/png" ? image : new Blob([image], { type: "image/png" });
+  const sha256 = await sha256Hex(blob);
+  const storage_path = storagePathFor(tripId, documentId, `code-${sha256.slice(0, 8)}.png`);
+  await db.transaction("rw", [db.files, db.uploads], async () => {
+    await db.files.put({ document_id: documentId, blob, sha256, saved_at: new Date().toISOString() });
+    await db.uploads.put({ document_id: documentId, trip_id: tripId, storage_path, mime_type: "image/png", attempts: 0, last_error: null });
+  });
+  await engine.update("documents", documentId, { storage_path, mime_type: "image/png", size_bytes: blob.size, sha256 });
+}
+
+/**
+ * Après l'enregistrement d'un document « code » : rattache la nouvelle image d'origine, ou retire l'ancienne
+ * si le contenu du code a changé sans nouvelle capture (elle ne correspondrait plus).
+ */
+export async function syncCodeImage(engine: SyncEngine, db: LocalDb, tripId: string, documentId: string,
+  patch: DocumentPatch, previous: TripDocument | undefined, image: Blob | null) {
+  if (patch.kind !== "code") return;
+  if (image) await setCodeImage(engine, db, tripId, documentId, image);
+  else if (previous?.storage_path && previous.code_value !== patch.code_value) await setCodeImage(engine, db, tripId, documentId, null);
+}

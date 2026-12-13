@@ -767,6 +767,7 @@ pas été mesurées séparément.
 | Lien du site, identifiant et mot de passe sur tout document (fichier, QR, ou « site et compte ») et sur tout trajet | migration `20261213000000_site_access.sql`, `SiteAccess.tsx`, `DocumentForm.tsx`, `TransportForm.tsx`, fiches | tests unitaires |
 | Mot de passe **personnel** : table `personal_secrets` lisible et modifiable par son seul propriétaire, jamais synchronisée vers un autre téléphone ni exportée, absente de l'historique partagé | migration, `mySecret` / `saveMySecret` (`lib/db/tickets.ts`), `lib/db/export.ts` | 11 assertions SQL (RLS, pull, historique) + tests unitaires |
 | Modèle « Visit Japan Web » : catégorie « Formalités d'entrée », QR lu depuis une capture, lien du site, compte du voyageur | `DocumentForm.tsx` | tests unitaires |
+| QR identique à l'original : image d'origine découpée dans la capture (marge de silence comprise), conservée, envoyée et téléchargée comme un fichier, affichée à la place du code redessiné ; QR redessinés en correction L | `lib/codes.ts` (`cropCode`), `setCodeImage` / `syncCodeImage` (`lib/db/tickets.ts`), `CodeView.tsx`, `lib/sync/files.ts` | tests unitaires + E2E `tickets` |
 
 ### Décisions
 
@@ -779,6 +780,11 @@ pas été mesurées séparément.
   de leur propriétaire, jamais exportés ; ils ne passent pas par les brouillons de formulaire.
 - **Visit Japan Web** : le QR lui-même, lu depuis une capture d'écran, reste disponible hors ligne et en plein écran ;
   selon l'aéroport, le site affiche un QR unique ou un QR par démarche (un document par QR).
+- **QR identique à 100 %** (demande des voyageurs, après comparaison du QR Visit Japan Web réel) : le contenu lu
+  était identique caractère pour caractère, mais le QR redessiné différait (correction M au lieu de L, grille 85×85
+  au lieu de 77×77, puis choix internes du générateur — masque, découpage — impossibles à reproduire). Désormais
+  l'image d'origine du code est gardée et présentée ; elle est retirée si le contenu est modifié à la main (elle ne
+  correspondrait plus). Sans image (saisie manuelle, ancien document), le code est redessiné en correction L.
 - Base locale : version 1 figée sur ses tables d'origine, `personal_secrets` ajoutée en version 3 (Dexie ne crée pas
   une table ajoutée à une version déjà installée).
 

@@ -104,9 +104,10 @@ try {
     const d = dlg(a);
     await d.getByText("QR / code-barres").click();
     await d.getByLabel(/Lire le code depuis une image/).setInputFiles(QR);
-    await d.getByText("QR code reconnu.").waitFor({ timeout: 20_000 });
+    await d.getByText("QR code reconnu. L'image d'origine du code est conservée.").waitFor({ timeout: 20_000 });
     assert.equal(await d.getByLabel("Contenu du code").inputValue(), QR_TEXT);
-    await d.getByRole("img", { name: "Aperçu du code" }).waitFor();
+    // Aperçu : l'image d'origine découpée dans la capture (pas un QR redessiné).
+    assert.equal(await d.getByRole("img", { name: "Aperçu du code" }).evaluate((el) => el.tagName), "IMG");
     await d.getByLabel("Titre").fill("QR Nozomi");
     await d.getByLabel("Catégorie").selectOption("train");
     const label = await d.getByLabel("Trajet associé").locator("option", { hasText: "Nozomi 21" }).innerText();
@@ -115,12 +116,15 @@ try {
     await d.getByRole("button", { name: "Plein écran" }).click();
     const full = a.getByRole("dialog", { name: "Billet plein écran : QR Nozomi" });
     await full.waitFor();
-    const size = await full.getByRole("img", { name: "Code de « QR Nozomi »" }).boundingBox();
+    const fullCode = full.getByRole("img", { name: "Code de « QR Nozomi »" });
+    assert.equal(await fullCode.evaluate((el) => el.tagName), "IMG", "plein écran : image d'origine du QR");
+    const size = await fullCode.boundingBox();
     assert.ok(size.width >= 300, `QR agrandi (${size.width}px)`);
     await a.screenshot({ path: `${SHOTS}/billet-plein-ecran.png` });
     await full.getByRole("button", { name: "Fermer" }).click();
     await full.waitFor({ state: "detached" });
-    await eventually(async () => assert.ok((await dbDocs()).some((x) => x.kind === "code" && x.code_value === QR_TEXT && x.code_format === "qrcode")));
+    await eventually(async () => assert.ok((await dbDocs()).some((x) => x.kind === "code" && x.code_value === QR_TEXT && x.code_format === "qrcode"
+      && x.mime_type === "image/png" && x.storage_path)), { timeout: 30_000 });
   });
 
   await step("liste : carte d'embarquement du trajet avec ses 2 billets, sans débordement", async () => {

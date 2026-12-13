@@ -269,7 +269,7 @@ export default function DashboardPage() {
       </div>
       </div>
       {code?.code_value && code.code_format && (
-        <FullscreenCode title={code.title} format={code.code_format} value={code.code_value}
+        <FullscreenCode title={code.title} format={code.code_format} value={code.code_value} documentId={code.id}
           subtitle={data?.transport ? transportTitle(data.transport) : null} onClose={closeCode} />
       )}
     </div>

@@ -63,6 +63,8 @@ export function DocumentForm({ draftKey, trip, travelers, transports, stays = []
   const [v, setV, draft] = useDraft(draftKey, initial);
   const [file, setFile] = useState<File | null>(null);
   const [password, setPassword] = useState<string | undefined>(undefined);
+  // Image d'origine du code lu (pas dans le brouillon, comme un fichier) ; valable tant que le contenu n'est pas retouché.
+  const [original, setOriginal] = useState<{ value: string; blob: Blob } | null>(null);
   const { userId } = useCurrentTrip();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -93,7 +95,8 @@ export function DocumentForm({ draftKey, trip, travelers, transports, stays = []
       const found = await scanCodeImage(f);
       if (!found) return setScan({ state: "none", message: "Aucun code reconnu dans cette image : recadrez-la sur le code, ou saisissez son contenu." });
       setV((x) => ({ ...x, code_value: found.value, code_format: found.format }));
-      setScan({ state: "ok", message: `${CODE_FORMAT_LABEL[found.format]} reconnu.` });
+      setOriginal(found.original ? { value: found.value, blob: found.original } : null);
+      setScan({ state: "ok", message: `${CODE_FORMAT_LABEL[found.format]} reconnu.${found.original ? " L'image d'origine du code est conservée." : ""}` });
     } catch {
       setScan({ state: "error", message: "Lecture impossible sur cet appareil : saisissez le contenu du code." });
     }
@@ -113,7 +116,8 @@ export function DocumentForm({ draftKey, trip, travelers, transports, stays = []
     setFormError(null);
     setSaving(true);
     try {
-      await onSubmit(parsed.data, file, password);
+      const codeImage = v.kind === "code" && original && original.value === parsed.data.code_value ? original.blob : null;
+      await onSubmit(parsed.data, v.kind === "code" ? (codeImage as File | null) : file, password);
       draft.done();
     } catch (err) {
       setFormError((err as Error).message);
@@ -194,7 +198,9 @@ export function DocumentForm({ draftKey, trip, travelers, transports, stays = []
           {codeOk && (
             <div className="rounded-xl border border-line bg-elev p-3">
               <p className="mb-2 text-xs text-mute">Aperçu</p>
-              <CodeView format={v.code_format as (typeof CODE_FORMATS)[number]} value={v.code_value.trim()} label="Aperçu du code" />
+              <CodeView format={v.code_format as (typeof CODE_FORMATS)[number]} value={v.code_value.trim()} label="Aperçu du code"
+                original={original && original.value === v.code_value.trim() ? original.blob : null}
+                documentId={target && "document_id" in target && v.code_value.trim() === initial.code_value.trim() ? target.document_id : undefined} />
             </div>
           )}
         </>

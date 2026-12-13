@@ -23,7 +23,7 @@ import { getEngine, getFileSync } from "@/lib/sync/client";
 import { getLocalDb } from "@/lib/db/schema";
 import { placesOfTrip } from "@/lib/db/planning";
 import { deleteStay, saveStay } from "@/lib/db/stays";
-import { addFileDocument, deleteDocument, saveDocument } from "@/lib/db/tickets";
+import { addFileDocument, deleteDocument, saveDocument, saveMySecret } from "@/lib/db/tickets";
 import { coversNight, nightsReport, toRanges, tripNights } from "@/lib/stays";
 import { formatDayShort, todayIn } from "@/lib/formatters";
 import { toMessage } from "@/lib/errors/messages";
@@ -38,7 +38,7 @@ type DrawerState =
   | { kind: "doc-form"; id?: string; stayId?: string };
 
 function Stays() {
-  const { trip } = useCurrentTrip();
+  const { trip, userId } = useCurrentTrip();
   const travelers = useTravelers(trip.group_id) ?? [];
   const data = useTickets(trip.id);
   const places = useLiveQuery(() => placesOfTrip(getLocalDb(), trip.id), [trip.id]);
@@ -193,12 +193,14 @@ function Stays() {
               date: drawer.stayId ? (byId.get(drawer.stayId)?.check_in_date ?? "") : "",
               title: drawer.stayId ? `Confirmation ${byId.get(drawer.stayId)?.name ?? ""}`.trim() : "",
             })}
-            onSubmit={async (patch, file) => {
+            target={currentDoc ? { document_id: currentDoc.id } : undefined}
+            onSubmit={async (patch, file, password) => {
               const id = currentDoc
                 ? await saveDocument(engine, trip.id, patch, currentDoc)
                 : patch.kind === "file" && file
                   ? await addFileDocument(engine, db, trip.id, patch, file)
                   : await saveDocument(engine, trip.id, patch);
+              await saveMySecret(engine, db, trip.id, userId, { document_id: id }, password);
               saved(currentDoc ? "Document enregistré." : "Document ajouté.");
               setDrawer({ kind: "doc", id });
             }} />

@@ -323,6 +323,44 @@ select tests.ok((public.sync_push(jsonb_build_array(jsonb_build_object(
           'traveler_ids', jsonb_build_array('00000000-0000-0000-0000-0000000000ee')))))->0->>'status') = 'error',
   'activité : participant hors voyage refusé');
 
+-- Accès en ligne : lien + identifiant partagés, mot de passe visible de son seul propriétaire
+select tests.login('00000000-0000-0000-0000-00000000000a');
+select tests.ok((public.sync_push(jsonb_build_array(
+  jsonb_build_object('mutation_id', '10000000-0000-0000-0000-000000000040', 'table', 'documents', 'op', 'insert',
+    'id', '80000000-0000-0000-0000-000000000040',
+    'data', jsonb_build_object('trip_id', '20000000-0000-0000-0000-000000000001', 'title', 'Visit Japan Web', 'kind', 'link',
+            'category', 'entry', 'url', 'https://www.vjw.digital.go.jp/', 'login', 'alice@example.com')),
+  jsonb_build_object('mutation_id', '10000000-0000-0000-0000-000000000041', 'table', 'personal_secrets', 'op', 'insert',
+    'id', '90000000-0000-0000-0000-000000000041',
+    'data', jsonb_build_object('trip_id', '20000000-0000-0000-0000-000000000001', 'owner_id', '00000000-0000-0000-0000-00000000000a',
+            'document_id', '80000000-0000-0000-0000-000000000040', 'password', 'secret-alice'))
+)) @> '[{"status": "ok"}, {"status": "ok"}]'::jsonb), 'accès : document (catégorie entrée) + mot de passe personnel enregistrés');
+select tests.ok((select count(*) = 1 from public.personal_secrets), 'accès : Alice voit son mot de passe');
+select tests.ok((select jsonb_array_length(public.sync_pull('20000000-0000-0000-0000-000000000001')->'tables'->'personal_secrets') = 1),
+  'accès : le pull d''Alice contient son mot de passe');
+
+select tests.login('00000000-0000-0000-0000-00000000000b');
+select tests.ok((select login = 'alice@example.com' from public.documents where id = '80000000-0000-0000-0000-000000000040'),
+  'accès : identifiant visible du groupe');
+select tests.ok((select count(*) = 0 from public.personal_secrets), 'accès : Bruno ne voit pas le mot de passe d''Alice');
+select tests.ok((select jsonb_array_length(public.sync_pull('20000000-0000-0000-0000-000000000001')->'tables'->'personal_secrets') = 0),
+  'accès : le mot de passe d''Alice n''arrive pas sur le téléphone de Bruno');
+select tests.ok((public.sync_push(jsonb_build_array(jsonb_build_object(
+  'mutation_id', '10000000-0000-0000-0000-000000000042', 'table', 'personal_secrets', 'op', 'update',
+  'id', '90000000-0000-0000-0000-000000000041', 'base_version', 1,
+  'data', jsonb_build_object('password', 'pirate'))))->0->>'status') <> 'ok', 'accès : Bruno ne peut pas modifier le mot de passe d''Alice');
+select tests.ok((public.sync_push(jsonb_build_array(jsonb_build_object(
+  'mutation_id', '10000000-0000-0000-0000-000000000043', 'table', 'personal_secrets', 'op', 'insert',
+  'id', '90000000-0000-0000-0000-000000000043',
+  'data', jsonb_build_object('trip_id', '20000000-0000-0000-0000-000000000001', 'owner_id', '00000000-0000-0000-0000-00000000000a',
+          'document_id', '80000000-0000-0000-0000-000000000040', 'password', 'usurpation'))))->0->>'status') = 'error',
+  'accès : impossible d''enregistrer un mot de passe au nom d''un autre');
+reset role;
+select tests.ok((select password = 'secret-alice' from public.personal_secrets where id = '90000000-0000-0000-0000-000000000041'),
+  'accès : le mot de passe d''Alice est intact');
+select tests.ok((select count(*) = 0 from public.activity_log where entity_type = 'personal_secrets'),
+  'accès : aucun mot de passe dans l''historique partagé');
+
 -- ---------------------------------------------------------------------------
 -- 10. Anonyme : aucun accès
 -- ---------------------------------------------------------------------------
@@ -330,6 +368,7 @@ reset role;
 select set_config('request.jwt.claims', '', false);
 set role anon;
 select tests.throws('select * from public.trips', 'anon : pas d''accès aux tables');
+select tests.throws('select * from public.personal_secrets', 'anon : pas d''accès aux mots de passe');
 select tests.throws($$select public.sync_pull('20000000-0000-0000-0000-000000000001')$$, 'anon : pas d''accès au pull');
 reset role;
 

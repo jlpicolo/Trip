@@ -19,7 +19,7 @@ import { DocumentForm, initialDocumentForm } from "./DocumentForm";
 import { FullscreenCode } from "./FullscreenCode";
 import { getEngine, getFileSync } from "@/lib/sync/client";
 import { getLocalDb } from "@/lib/db/schema";
-import { addFileDocument, deleteDocument, deleteTransport, saveDocument, saveTransport } from "@/lib/db/tickets";
+import { addFileDocument, deleteDocument, deleteTransport, saveDocument, saveTransport, saveMySecret } from "@/lib/db/tickets";
 import { DOCUMENT_CATEGORY_LABEL, concerns, nextTransport, transportTitle } from "@/lib/tickets";
 import { todayIn } from "@/lib/formatters";
 import { nowHm } from "@/lib/dashboard";
@@ -178,9 +178,10 @@ function Tickets() {
         )}
         {drawer?.kind === "transport-form" && (
           <TransportForm key={drawer.id ?? "new"} trip={trip} travelers={travelers} isNew={!drawer.id} draftKey={draftKey(trip.id, "trajet", drawer.id)}
-            initial={initialTransportForm(currentTransport)}
-            onSubmit={async (patch) => {
+            initial={initialTransportForm(currentTransport)} target={currentTransport ? { transport_id: currentTransport.id } : undefined}
+            onSubmit={async (patch, password) => {
               const id = await saveTransport(engine, trip.id, patch, currentTransport);
+              await saveMySecret(engine, db, trip.id, userId, { transport_id: id }, password);
               saved(currentTransport ? "Trajet enregistré." : "Trajet ajouté.");
               setDrawer({ kind: "transport", id });
             }} />
@@ -206,12 +207,14 @@ function Tickets() {
               transport_id: drawer.transportId ?? "", date: drawer.date ?? "",
               category: drawer.transportId ? (byId.get(drawer.transportId)?.kind === "plane" ? "flight" : "train") : "confirmation",
             })}
-            onSubmit={async (patch, file) => {
+            target={currentDoc ? { document_id: currentDoc.id } : undefined}
+            onSubmit={async (patch, file, password) => {
               const id = currentDoc
                 ? await saveDocument(engine, trip.id, patch, currentDoc)
                 : patch.kind === "file" && file
                   ? await addFileDocument(engine, db, trip.id, patch, file)
                   : await saveDocument(engine, trip.id, patch);
+              await saveMySecret(engine, db, trip.id, userId, { document_id: id }, password);
               saved(currentDoc ? "Document enregistré." : "Document ajouté.");
               setDrawer({ kind: "doc", id });
             }} />

@@ -17,6 +17,10 @@ import type { Accommodation } from "@/lib/types/stays";
 import type { Traveler } from "@/hooks/useTrip";
 import { useDraft } from "@/hooks/useDraft";
 import { DraftNotice } from "@/components/ui/DraftNotice";
+import { SiteAccessFields } from "./SiteAccess";
+import { MoreDetails } from "@/components/ui/MoreDetails";
+import { useCurrentTrip } from "@/components/app/TripContext";
+import type { SecretTarget } from "@/lib/types/tickets";
 import type { Trip } from "@/lib/types/trip";
 
 export function initialDocumentForm(d?: TripDocument, draft?: Partial<FormValues>): FormValues {
@@ -25,6 +29,7 @@ export function initialDocumentForm(d?: TripDocument, draft?: Partial<FormValues
     category: d?.category ?? "confirmation",
     kind: d?.kind ?? "file",
     url: d?.url ?? "",
+    login: d?.login ?? "",
     code_value: d?.code_value ?? "",
     code_format: d?.code_format ?? "qrcode",
     for_travelers: d?.scope === "travelers",
@@ -37,9 +42,12 @@ export function initialDocumentForm(d?: TripDocument, draft?: Partial<FormValues
   };
 }
 
-const KIND_LABEL = { file: "Fichier (PDF, image)", link: "Lien", code: "QR / code-barres" } as const;
+const KIND_LABEL = { file: "Fichier (PDF, image)", code: "QR / code-barres", link: "Site et compte" } as const;
 
-export function DocumentForm({ draftKey, trip, travelers, transports, stays = [], initial, isNew, onSubmit }: {
+/** Site officiel de Visit Japan Web (formalités d'entrée et détaxe). */
+export const VJW_URL = "https://www.vjw.digital.go.jp/";
+
+export function DocumentForm({ draftKey, trip, travelers, transports, stays = [], initial, isNew, target, onSubmit }: {
   draftKey?: string;
   trip: Trip;
   travelers: Traveler[];
@@ -47,10 +55,15 @@ export function DocumentForm({ draftKey, trip, travelers, transports, stays = []
   stays?: Accommodation[];
   initial: FormValues;
   isNew: boolean;
-  onSubmit: (patch: DocumentPatch, file: File | null) => Promise<void>;
+  /** Document existant : retrouve le mot de passe personnel déjà enregistré. */
+  target?: SecretTarget;
+  /** `password` : undefined si le champ n'a pas été modifié. */
+  onSubmit: (patch: DocumentPatch, file: File | null, password: string | undefined) => Promise<void>;
 }) {
   const [v, setV, draft] = useDraft(draftKey, initial);
   const [file, setFile] = useState<File | null>(null);
+  const [password, setPassword] = useState<string | undefined>(undefined);
+  const { userId } = useCurrentTrip();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -100,7 +113,7 @@ export function DocumentForm({ draftKey, trip, travelers, transports, stays = []
     setFormError(null);
     setSaving(true);
     try {
-      await onSubmit(parsed.data, file);
+      await onSubmit(parsed.data, file, password);
       draft.done();
     } catch (err) {
       setFormError((err as Error).message);
@@ -115,6 +128,21 @@ export function DocumentForm({ draftKey, trip, travelers, transports, stays = []
       <DraftNotice draft={draft} />
       {draft.restoredAt && isNew && v.kind === "file" && !file && (
         <p className="-mt-2 text-sm text-dim">Le fichier n&apos;est pas gardé dans le brouillon : choisissez-le à nouveau.</p>
+      )}
+      {isNew && (
+        <button type="button" onClick={() => setV((x) => ({ ...x, title: x.title || "Visit Japan Web · QR d'entrée", category: "entry", kind: "code",
+          code_format: "qrcode", url: VJW_URL, for_travelers: true, traveler_ids: x.traveler_ids.length ? x.traveler_ids : [userId] }))}
+          className="flex min-h-11 items-center gap-2 rounded-xl border border-dashed border-sakura/60 px-3 text-left text-sm hover:bg-sakura-soft">
+          <Icon name="qr" size={18} className="shrink-0 text-sakura" />
+          <span><strong>Modèle Visit Japan Web</strong> <span className="text-dim">· QR d&apos;entrée au Japon, lien du site et votre compte</span></span>
+        </button>
+      )}
+      {v.category === "entry" && v.kind === "code" && (
+        <p className="rounded-xl bg-elev px-3 py-2 text-xs text-dim">
+          Dans Visit Japan Web, ouvrez « Afficher le QR code », faites une capture d&apos;écran, puis « Lire le code depuis une image ».
+          Selon l&apos;aéroport, le site affiche un QR unique ou un QR par démarche (immigration, douane) : ajoutez un document par QR.
+          Le code est ensuite disponible hors ligne, en plein écran.
+        </p>
       )}
       {isNew ? (
         <fieldset className="flex min-w-0 flex-col gap-2">
@@ -145,7 +173,8 @@ export function DocumentForm({ draftKey, trip, travelers, transports, stays = []
       )}
 
       {v.kind === "link" && (
-        <Field label="Adresse du lien" type="url" inputMode="url" value={v.url} onChange={set("url")} error={errors.url} placeholder="https://…" />
+        <SiteAccessFields url={v.url} login={v.login} onUrl={(x) => setV((y) => ({ ...y, url: x }))} onLogin={(x) => setV((y) => ({ ...y, login: x }))}
+          onPassword={setPassword} errors={errors} target={target} urlRequired />
       )}
 
       {v.kind === "code" && (
@@ -169,6 +198,13 @@ export function DocumentForm({ draftKey, trip, travelers, transports, stays = []
             </div>
           )}
         </>
+      )}
+
+      {v.kind !== "link" && (
+        <MoreDetails values={v} errors={errors} fields={["url", "login"]} summary="lien du site, identifiant, mot de passe" openInitially={!!(v.url || v.login)}>
+          <SiteAccessFields url={v.url} login={v.login} onUrl={(x) => setV((y) => ({ ...y, url: x }))} onLogin={(x) => setV((y) => ({ ...y, login: x }))}
+            onPassword={setPassword} errors={errors} target={target} />
+        </MoreDetails>
       )}
 
       <Field label="Titre" value={v.title} onChange={set("title")} error={errors.title} maxLength={160} placeholder="Billet Shinkansen Kyoto → Tokyo" />

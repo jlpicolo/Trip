@@ -23,7 +23,10 @@ export class LocalDb extends Dexie {
 
   constructor(name: string) {
     super(name);
-    const dataTables = Object.fromEntries(SYNC_TABLES.map((t) => [t, t === "trips" ? "&id, group_id" : "&id, trip_id"]));
+    // Version 1 figée sur ses tables d'origine : une table ajoutée plus tard a sa propre version (sinon Dexie ne
+    // la crée pas sur les téléphones qui ont déjà la base).
+    const v1 = SYNC_TABLES.filter((t) => t !== "personal_secrets");
+    const dataTables = Object.fromEntries(v1.map((t) => [t, t === "trips" ? "&id, group_id" : "&id, trip_id"]));
     this.version(1).stores({
       ...dataTables,
       outbox: "++seq, row_key, &mutation_id",
@@ -38,6 +41,10 @@ export class LocalDb extends Dexie {
     this.version(2).stores({
       files: "&document_id",
       uploads: "&document_id, trip_id",
+    });
+    // Mots de passe personnels des accès en ligne (lisibles par leur seul propriétaire, côté serveur).
+    this.version(3).stores({
+      personal_secrets: "&id, trip_id",
     });
   }
 

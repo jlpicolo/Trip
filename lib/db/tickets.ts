@@ -3,7 +3,7 @@ import type { SyncEngine } from "@/lib/sync/engine";
 import { sha256Hex } from "@/lib/sync/files";
 import { newId } from "@/lib/ids";
 import { detectMime, sortTransports, storagePathFor } from "@/lib/tickets";
-import { MAX_FILE_BYTES, type Transport, type TripDocument } from "@/lib/types/tickets";
+import { MAX_FILE_BYTES, type PersonalSecret, type SecretTarget, type Transport, type TripDocument } from "@/lib/types/tickets";
 import type { DocumentPatch } from "@/lib/validation/document";
 import type { TransportPatch } from "@/lib/validation/transport";
 
@@ -91,4 +91,31 @@ export async function deleteDocument(engine: SyncEngine, db: LocalDb, doc: TripD
     await db.uploads.delete(doc.id);
     await db.files.delete(doc.id);
   });
+}
+
+const targetOf = (s: PersonalSecret) => s.document_id ?? s.transport_id;
+const targetId = (t: SecretTarget) => ("document_id" in t ? t.document_id : t.transport_id);
+
+/** Mot de passe enregistré par l'utilisateur pour ce billet ou ce document (les autres n'en reçoivent aucun). */
+export async function mySecret(db: LocalDb, tripId: string, userId: string, target: SecretTarget): Promise<PersonalSecret | undefined> {
+  const rows = (await db.data("personal_secrets").where("trip_id").equals(tripId).toArray()) as PersonalSecret[];
+  return rows.find((s) => !s.deleted_at && s.owner_id === userId && targetOf(s) === targetId(target));
+}
+
+/**
+ * Enregistre, modifie ou retire (texte vide) le mot de passe personnel d'un accès en ligne.
+ * `undefined` = champ non touché : rien n'est fait.
+ */
+export async function saveMySecret(engine: SyncEngine, db: LocalDb, tripId: string, userId: string, target: SecretTarget, password: string | undefined) {
+  if (password === undefined) return;
+  const existing = await mySecret(db, tripId, userId, target);
+  if (!password) {
+    if (existing) await engine.remove("personal_secrets", existing.id);
+    return;
+  }
+  if (existing) {
+    if (existing.password !== password) await engine.update("personal_secrets", existing.id, { password });
+    return;
+  }
+  await engine.insert("personal_secrets", { trip_id: tripId, owner_id: userId, password, document_id: null, transport_id: null, ...target });
 }

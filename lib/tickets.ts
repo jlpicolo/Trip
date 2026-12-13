@@ -19,6 +19,7 @@ export const DOCUMENT_CATEGORY_LABEL: Record<DocumentCategory, string> = {
   insurance: "Assurance",
   confirmation: "Confirmation / réservation",
   photo: "Photo / capture",
+  entry: "Formalités d'entrée",
   other: "Autre",
 };
 

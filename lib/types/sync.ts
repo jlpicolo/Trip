@@ -10,6 +10,7 @@ export const SYNC_TABLES = [
   "expenses",
   "settlements",
   "personal_expenses",
+  "personal_secrets",
 ] as const;
 
 export type SyncTable = (typeof SYNC_TABLES)[number];

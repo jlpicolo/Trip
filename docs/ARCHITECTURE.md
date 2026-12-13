@@ -1,7 +1,7 @@
 # Japan Trip — Architecture technique
 
 > Statut : **toutes les phases terminées (1 à 6)**. Document vivant, mis à jour à chaque phase.
-> Dernière mise à jour : 9 décembre 2026 (journée complète dans Google Maps).
+> Dernière mise à jour : 13 décembre 2026 (accès en ligne des billets et documents).
 
 ## 0. État du dépôt au démarrage
 
@@ -760,7 +760,29 @@ pas été mesurées séparément.
 - Seules les activités rattachées à un lieu placé sur la carte entrent dans le parcours (rien n'est deviné à partir
   d'un titre).
 
-## 23. Décisions prises (détails secondaires)
+## 23. Accès en ligne des billets et documents (décembre 2026)
+
+| Élément | Fichiers | Vérification |
+|---|---|---|
+| Lien du site, identifiant et mot de passe sur tout document (fichier, QR, ou « site et compte ») et sur tout trajet | migration `20261213000000_site_access.sql`, `SiteAccess.tsx`, `DocumentForm.tsx`, `TransportForm.tsx`, fiches | tests unitaires |
+| Mot de passe **personnel** : table `personal_secrets` lisible et modifiable par son seul propriétaire, jamais synchronisée vers un autre téléphone ni exportée, absente de l'historique partagé | migration, `mySecret` / `saveMySecret` (`lib/db/tickets.ts`), `lib/db/export.ts` | 11 assertions SQL (RLS, pull, historique) + tests unitaires |
+| Modèle « Visit Japan Web » : catégorie « Formalités d'entrée », QR lu depuis une capture, lien du site, compte du voyageur | `DocumentForm.tsx` | tests unitaires |
+
+### Décisions
+
+- **Le lien n'est plus un type de document à part** : tout document (fichier, QR) et tout trajet peut avoir un lien,
+  un identifiant (visibles du groupe) et un mot de passe personnel. Le type « Site et compte » reste pour un accès
+  sans fichier ni code (ex. compte Visit Japan Web avant d'avoir le QR).
+- **Mots de passe personnels** (choix des voyageurs) : chacun a son propre compte (Visit Japan Web…). La lecture est
+  limitée au propriétaire par la RLS ; `sync_pull` étant `SECURITY INVOKER`, un mot de passe n'arrive jamais sur le
+  téléphone d'un autre. Ils sont stockés en clair dans la base (chiffrée au repos par Supabase) et sur le téléphone
+  de leur propriétaire, jamais exportés ; ils ne passent pas par les brouillons de formulaire.
+- **Visit Japan Web** : le QR lui-même, lu depuis une capture d'écran, reste disponible hors ligne et en plein écran ;
+  selon l'aéroport, le site affiche un QR unique ou un QR par démarche (un document par QR).
+- Base locale : version 1 figée sur ses tables d'origine, `personal_secrets` ajoutée en version 3 (Dexie ne crée pas
+  une table ajoutée à une version déjà installée).
+
+## 24. Décisions prises (détails secondaires)
 
 - Supabase Realtime non utilisé (consigne : pas de synchro permanente).
 - Dépenses individuelles : visibles par tous, **modifiables uniquement par leur propriétaire** (seule

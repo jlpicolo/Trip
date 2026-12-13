@@ -18,7 +18,7 @@ import type { ConflictRecord, JsonValue } from "@/lib/types/sync";
 const TABLE_LABEL: Record<string, string> = {
   trips: "Voyage", trip_days: "Journée", places: "Lieu", activities: "Activité", transports: "Transport",
   accommodations: "Hébergement", journal_entries: "Carnet", documents: "Document", expenses: "Dépense commune",
-  settlements: "Remboursement", personal_expenses: "Dépense personnelle",
+  settlements: "Remboursement", personal_expenses: "Dépense personnelle", personal_secrets: "Mot de passe",
 };
 
 const FIELD_LABEL: Record<string, string> = {

@@ -103,10 +103,10 @@ try {
     await dlg(a).getByRole("button", { name: "Ajouter une confirmation" }).click();
     const d = dlg(a);
     assert.equal(await d.getByLabel("Titre").inputValue(), "Confirmation Hotel Gracery Kyoto");
-    await d.getByText("Lien", { exact: true }).click();
-    await d.getByLabel("Adresse du lien").fill("https://www.example.com/reservation-gracery");
+    await d.getByText("Site et compte", { exact: true }).click();
+    await d.getByLabel("Adresse du site").fill("https://www.example.com/reservation-gracery");
     await d.getByRole("button", { name: "Ajouter le document" }).click();
-    await d.getByRole("link", { name: /reservation-gracery/ }).waitFor();
+    await d.getByRole("region", { name: "Accès en ligne" }).getByRole("link", { name: /Ouvrir le site/ }).waitFor();
     await a.goto(`${BASE}/billets`);
     await a.getByRole("button", { name: "Ouvrir « Confirmation Hotel Gracery Kyoto »" }).click();
     await dlg(a).getByRole("link", { name: "Hotel Gracery Kyoto" }).click();

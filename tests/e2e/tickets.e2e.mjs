@@ -170,8 +170,10 @@ try {
     await dlg(b).getByRole("button", { name: "Fermer" }).first().click();
     await a.getByRole("button", { name: "Document" }).click();
     const d = dlg(a);
-    await d.getByText("Lien", { exact: true }).click();
-    await d.getByLabel("Adresse du lien").fill("https://www.example.com/assurance-alice");
+    await d.getByText("Site et compte", { exact: true }).click();
+    await d.getByLabel("Adresse du site").fill("https://www.example.com/assurance-alice");
+    await d.getByLabel("Identifiant").fill("alice-assurance");
+    await d.getByLabel("Mot de passe (personnel)").fill("secret-d-alice");
     await d.getByLabel("Titre").fill("Assurance d'Alice");
     await d.getByLabel("Catégorie").selectOption("insurance");
     await d.getByText("Ne concerne que certains voyageurs").click();
@@ -179,10 +181,33 @@ try {
     await d.getByText("Choisissez au moins un voyageur").waitFor();
     await d.getByText(alice.name, { exact: true }).click();
     await d.getByRole("button", { name: "Ajouter le document" }).click();
-    await d.getByRole("link", { name: /assurance-alice/ }).waitFor();
-    await eventually(async () => assert.ok((await dbDocs()).some((x) => x.title === "Assurance d'Alice" && x.scope === "travelers")));
+    const access = d.getByRole("region", { name: "Accès en ligne" });
+    await access.getByRole("link", { name: /Ouvrir le site/ }).waitFor();
+    await access.getByText("alice-assurance").waitFor();
+    await access.getByText("••••••••").waitFor();
+    await access.getByRole("button", { name: "Afficher" }).click();
+    await access.getByText("secret-d-alice").waitFor();
+    await eventually(async () => assert.ok((await dbDocs()).some((x) => x.title === "Assurance d'Alice" && x.scope === "travelers" && x.login === "alice-assurance")));
+    await eventually(async () => {
+      const { data } = await admin.from("personal_secrets").select("owner_id,password").eq("trip_id", trip.tripId);
+      assert.deepEqual(data, [{ owner_id: alice.id, password: "secret-d-alice" }]);
+    });
     await b.reload();
     await b.getByRole("button", { name: "Ouvrir « Assurance d'Alice »" }).waitFor({ timeout: 30_000 });
+    // Bruno voit le lien et l'identifiant, jamais le mot de passe d'Alice (ni à l'écran, ni sur son téléphone).
+    await b.getByRole("button", { name: "Ouvrir « Assurance d'Alice »" }).click();
+    const accessB = dlg(b).getByRole("region", { name: "Accès en ligne" });
+    await accessB.getByText("alice-assurance").waitFor();
+    assert.equal(await accessB.getByText(/Mot de passe/).count(), 0);
+    assert.equal(await b.evaluate(() => new Promise((res) => {
+      const req = indexedDB.open("japan-trip");
+      req.onsuccess = () => {
+        const tx = req.result.transaction("personal_secrets", "readonly");
+        const c = tx.objectStore("personal_secrets").count();
+        c.onsuccess = () => res(c.result);
+      };
+    })), 0, "aucun mot de passe d'Alice sur le téléphone de Bruno");
+    await dlg(b).getByRole("button", { name: "Fermer" }).first().click();
     await b.getByRole("button", { name: "Mes billets" }).click();
     await b.getByRole("button", { name: "Ouvrir « Assurance d'Alice »" }).waitFor({ state: "detached" });
     await b.getByRole("button", { name: TRAJET }).waitFor(); // Bruno est l'un des voyageurs du trajet

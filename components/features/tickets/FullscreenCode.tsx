@@ -10,8 +10,8 @@ import type { CodeFormat } from "@/lib/types/tickets";
  * Billet présenté au contrôle : fond blanc plein écran, code agrandi, écran maintenu
  * allumé quand le navigateur le permet (Wake Lock). La luminosité ne peut pas être forcée par le web.
  */
-export function FullscreenCode({ title, subtitle, format, value, onClose }: {
-  title: string; subtitle?: string | null; format: CodeFormat; value: string; onClose: () => void;
+export function FullscreenCode({ title, subtitle, format, value, documentId, onClose }: {
+  title: string; subtitle?: string | null; format: CodeFormat; value: string; documentId?: string; onClose: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
 
@@ -43,7 +43,7 @@ export function FullscreenCode({ title, subtitle, format, value, onClose }: {
         <p className="text-lg font-bold">{title}</p>
         {subtitle && <p className="text-sm text-[#40465f]">{subtitle}</p>}
       </div>
-      <CodeView format={format} value={value} label={`Code de « ${title} »`} large />
+      <CodeView format={format} value={value} label={`Code de « ${title} »`} large documentId={documentId} />
     </div>,
     document.body,
   );

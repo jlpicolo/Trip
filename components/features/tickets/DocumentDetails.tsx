@@ -52,7 +52,7 @@ export function DocumentDetails({ doc, state, transport, stay, travelers, pendin
 
       {doc.kind === "code" && doc.code_value && doc.code_format && (
         <div className="flex flex-col items-center gap-3 rounded-2xl bg-white p-4">
-          <CodeView format={doc.code_format} value={doc.code_value} label={`Code de « ${doc.title} »`} />
+          <CodeView format={doc.code_format} value={doc.code_value} label={`Code de « ${doc.title} »`} documentId={doc.id} />
           <Button onClick={onFullscreen} icon="expand" block>Plein écran</Button>
           <p className="text-xs text-[#40465f]">{CODE_FORMAT_LABEL[doc.code_format]} · généré sur l&apos;appareil, disponible hors ligne</p>
         </div>

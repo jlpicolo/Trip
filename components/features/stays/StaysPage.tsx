@@ -23,7 +23,7 @@ import { getEngine, getFileSync } from "@/lib/sync/client";
 import { getLocalDb } from "@/lib/db/schema";
 import { placesOfTrip } from "@/lib/db/planning";
 import { deleteStay, saveStay } from "@/lib/db/stays";
-import { addFileDocument, deleteDocument, saveDocument, saveMySecret } from "@/lib/db/tickets";
+import { addFileDocument, deleteDocument, saveDocument, saveMySecret, syncCodeImage } from "@/lib/db/tickets";
 import { coversNight, nightsReport, toRanges, tripNights } from "@/lib/stays";
 import { formatDayShort, todayIn } from "@/lib/formatters";
 import { toMessage } from "@/lib/errors/messages";
@@ -200,6 +200,7 @@ function Stays() {
                 : patch.kind === "file" && file
                   ? await addFileDocument(engine, db, trip.id, patch, file)
                   : await saveDocument(engine, trip.id, patch);
+              await syncCodeImage(engine, db, trip.id, id, patch, currentDoc, patch.kind === "code" ? file : null);
               await saveMySecret(engine, db, trip.id, userId, { document_id: id }, password);
               saved(currentDoc ? "Document enregistré." : "Document ajouté.");
               setDrawer({ kind: "doc", id });
@@ -208,7 +209,7 @@ function Stays() {
       </Drawer>
 
       {code?.code_value && code.code_format && (
-        <FullscreenCode title={code.title} format={code.code_format} value={code.code_value} onClose={closeCode} />
+        <FullscreenCode title={code.title} format={code.code_format} value={code.code_value} documentId={code.id} onClose={closeCode} />
       )}
     </div>
   );
